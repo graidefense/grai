@@ -19,6 +19,10 @@ type Rule struct {
 	Deny     []string `json:"deny,omitempty"`  // exceptions to everyone
 }
 
+// everyone stands for all agents. A star can't be an agent's name, but any
+// word could.
+const everyone = "*"
+
 func (r Rule) covers(key string) bool {
 	if r.Everyone {
 		return !slices.Contains(r.Deny, key)
@@ -135,9 +139,9 @@ func (a *App) readOther(id, who, file string) string {
 func (a *App) wishes(in *AgentInfo) (out []string) {
 	r := a.st.Access[in.key]
 	for _, w := range in.wants {
-		if w == "everyone" || w == "everybody" {
+		if w == everyone {
 			if !r.Everyone {
-				out = append(out, "everyone")
+				out = append(out, everyone)
 			}
 			continue
 		}
@@ -170,7 +174,7 @@ func (a *App) setAccess(readerID, target string, yes bool) ([]string, error) {
 	r := a.st.Access[in.key]
 	r.Allow, r.Deny = slices.Clone(r.Allow), slices.Clone(r.Deny)
 	same := func(k string) func(string) bool { return func(x string) bool { return x == k } }
-	if target == "everyone" {
+	if target == everyone {
 		r = Rule{Everyone: yes}
 	} else {
 		var key string
@@ -273,7 +277,7 @@ func (a *App) accessView() AccessView {
 		row := AccessRow{Agent: a.handle(x), Asks: x.Wishes}
 		r := a.st.Access[x.key]
 		if r.Everyone {
-			s := "everyone"
+			s := everyone
 			for i, k := range r.Deny {
 				if i == 0 {
 					s += " except "

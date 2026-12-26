@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/machdyne/grai/geist"
 )
 
 // crew plugs in one drive for each name and allows every agent.
@@ -53,7 +55,7 @@ func TestAccessRules(t *testing.T) {
 	if sees("alan", "carl") || sees("carl", "alan") {
 		t.Fatal("read without permission")
 	}
-	if l, err := a.setAccess(id["alan"], "everyone", true); err != nil || len(l) != 0 {
+	if l, err := a.setAccess(id["alan"], "*", true); err != nil || len(l) != 0 {
 		t.Fatal(l, err)
 	}
 	l, err := a.setAccess(id["carl"], id["alan"], true)
@@ -73,7 +75,7 @@ func TestAccessRules(t *testing.T) {
 	}
 	a.setAccess(id["alan"], id["greta"], false)
 	if sees("alan", "greta") || !sees("alan", "carl") {
-		t.Fatal("the exception to everyone doesn't work")
+		t.Fatal("the exception to * doesn't work")
 	}
 	// Reading never means writing.
 	m.reply = func(_, _ string) string {
@@ -207,5 +209,24 @@ func TestStrangersStayStrangersWhenCopied(t *testing.T) {
 	defer a.mu.Unlock()
 	if a.agents[id].Status != "new" {
 		t.Fatal("moving an agent let it in")
+	}
+}
+
+func TestAnAgentMayBeCalledEveryone(t *testing.T) {
+	a, _, id, dirs := crew(t, &model{}, "alan", "everyone", "greta")
+	os.WriteFile(dirs["greta"]+"/cfg/prefs.txt", []byte("read: *\n"), 0o644)
+	a.again()
+	a.setAccess(id["alan"], id["everyone"], true)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	x := a.agents
+	if !a.mayRead(x[id["alan"]], x[id["everyone"]]) || a.mayRead(x[id["alan"]], x[id["greta"]]) {
+		t.Fatal("a name was taken for all agents")
+	}
+	if w := x[id["greta"]].Wishes; len(w) != 1 || w[0] != "*" {
+		t.Fatal(w)
+	}
+	if geist.SafeName("*") == "*" {
+		t.Fatal("an agent could be called *")
 	}
 }

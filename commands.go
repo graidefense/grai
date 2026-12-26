@@ -171,12 +171,15 @@ func manage(c Client, cmd string, args []string) error {
 		if !ok || target == "" {
 			return fmt.Errorf("write it like this: grai %s %s to read NAME", cmd, a.Name)
 		}
-		id := "everyone"
-		if t := strings.ToLower(target); t != "everyone" && t != "everybody" {
+		id := everyone
+		if target != everyone {
 			if t, err := v.find(target); err == nil {
 				id = t.ID
 			} else if strings.Contains(err.Error(), "several") {
 				return err
+			} else if _, err := os.Lstat(strings.Fields(target)[0]); err == nil {
+				// The shell has turned * into the names of the files here.
+				return fmt.Errorf("there is no agent called %s here. If you meant every agent, put the star in quotes: grai %s %s to read '*'", clip(target, 60), cmd, a.Name)
 			} else {
 				id = target // it may be in the rules although its drive is away
 			}
@@ -185,11 +188,14 @@ func manage(c Client, cmd string, args []string) error {
 		if err := c.post("read-access", Request{Agent: a.ID, Text: id, Yes: cmd == "allow"}, &leaks); err != nil {
 			return err
 		}
-		if cmd == "allow" && id == "everyone" {
+		if cmd == "allow" && id == everyone {
 			fmt.Println(a.Title + " may now read everyone's memory, including agents you let in later.")
 		} else if cmd == "allow" {
 			fmt.Printf("%s may now read %s's memory.\n", a.Title, target)
 		} else {
+			if id == everyone {
+				target = "anyone"
+			}
 			fmt.Printf("%s may no longer read %s's memory. What it has already written down stays with it.\n", a.Title, target)
 		}
 		for _, l := range leaks {

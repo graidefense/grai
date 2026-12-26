@@ -322,7 +322,7 @@ func chat(c Client) error {
 				if a.Status == "allowed" && !asked[a.ID+w] {
 					asked[a.ID+w] = true
 					whose := w + "'s memory"
-					if w == "everyone" {
+					if w == everyone {
 						whose = "everyone's memory"
 					}
 					note(fmt.Sprintf("%s would like to read %s. To agree: /allow %s to read %s", a.Title, whose, a.Name, w))

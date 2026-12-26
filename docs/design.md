@@ -32,7 +32,7 @@ An agent can change only its own `mem/` and remove messages from its own inbox. 
 
 The rules are in `~/.local/state/grai/state.json`, and one function, `mayRead`, decides. It asks three things: does a rule cover it, is the reader allowed on this computer, and is the other agent allowed too. The model is told only about the agents it may read, but the check doesn't depend on the model behaving: a request without permission gets the same answer as a file that doesn't exist.
 
-- "Everyone" means every agent you have let in on this computer, now or later. `grai deny` makes exceptions.
+- `*` means every agent you have let in on this computer, now or later. `grai deny` makes exceptions.
 - A move keeps an agent's access. A copy starts without any, because it is a new agent.
 - If an agent's instructions were changed elsewhere, its access is dropped when you let it in again.
 - When the drive of an agent that was read is unplugged, the engine is stopped as well, because it has seen that memory.

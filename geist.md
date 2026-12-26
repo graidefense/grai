@@ -84,7 +84,7 @@ read: alan
 
 The schedule uses the five time fields of cron, followed by the name of a file in `cfg/`. Times are the computer’s local time. An app skips lines it doesn’t understand and leaves them in place.
 
-A `read` line names one agent, or `everyone`. It is a wish, not a permission: see “Agents reading each other” below.
+A `read` line names one agent, or `*` for all of them. It is a wish, not a permission: see “Agents reading each other” below.
 
 ### mem: what the agent remembers
 

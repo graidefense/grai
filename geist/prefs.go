@@ -10,7 +10,7 @@ import (
 // Prefs is what cfg/prefs.txt asks for. The computer decides.
 type Prefs struct {
 	Models    []string
-	Reads     []string // agents whose memory it would like to read, or "everyone"
+	Reads     []string // agents whose memory it would like to read, or "*" for all
 	Schedules []Schedule
 }
 

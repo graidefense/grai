@@ -268,7 +268,7 @@ async function draw() {
       el("p", { textContent: "You can also just write. Without an agent there is no memory, so this conversation will be forgotten." }), btn("Make an agent", () => newAgent())));
     for (const m of ms) put(m.mine ? el("div", { className: "me", textContent: m.text, title: m.time }) : Object.assign(render(m.text), { title: m.time }));
     if (a && a.model_note) note(a.model_note);
-    for (const w of a && a.wishes || []) note(a.title + " would like to read " + (w === "everyone" ? "everyone's" : w + "'s") + " memory. To agree, run: grai allow " + a.name + " to read " + w);
+    for (const w of a && a.wishes || []) note(a.title + " would like to read " + (w === "*" ? "everyone's" : w + "'s") + " memory. To agree, run: grai allow " + a.name + " to read " + (w === "*" ? "'*'" : w));
     if (S.remote && S.models.find(m => m.name === (a ? a.model : S.default) && m.source === "server")) note("This model runs on " + S.remote + ". What you write" + (a ? ", and " + a.title + "'s instructions and memory, are" : " is") + " sent there.", "bad");
     $("log").scrollTop = $("log").scrollHeight;
   }

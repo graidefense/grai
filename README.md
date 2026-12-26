@@ -48,7 +48,7 @@ grai restore maxfield
 An agent reads only its own memory until you say otherwise:
 
 ```
-grai allow alan to read everyone
+grai allow alan to read '*'            # everyone; the quotes stop the shell from changing it
 grai allow carl to read alan
 grai deny alan to read greta           # an exception
 grai access                            # the whole picture
