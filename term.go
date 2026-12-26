@@ -203,7 +203,10 @@ const termHelp = `  /agents          who is here          /use N        talk to 
   /access          who may read whose memory
   /allow NAME read NAME, /deny NAME read NAME
   /window          open the window      /clear        empty the conversation
-  /quit            or Ctrl+D; Ctrl+C stops an answer`
+  /retry           answer again         /edit TEXT    change your last message
+  /now             send what waits now
+  /quit            or Ctrl+D
+Ctrl+C stops an answer. What you write during one is sent when it is done.`
 
 // chat is the terminal interface. It shows the same conversation as the
 // window, live, because both listen to the same events.
@@ -356,7 +359,11 @@ func chat(c Client) error {
 				fmt.Println()
 				return nil
 			}
-			c.post("stop", Request{Agent: cur}, nil)
+			var back string
+			c.post("stop", Request{Agent: cur}, &back)
+			if back != "" {
+				note("Not sent: " + back)
+			}
 		case l, ok := <-lines:
 			if !ok {
 				fmt.Println()
@@ -368,11 +375,13 @@ func chat(c Client) error {
 				continue
 			}
 			if !strings.HasPrefix(l, "/") {
-				mine = true
+				mine = mine || !busy
 				if err := c.post("chat", Request{Agent: cur, Text: l}, nil); err != nil {
 					note(err.Error())
 					mine = false
 					ready()
+				} else if busy {
+					midline = false
 				}
 				continue
 			}
@@ -494,6 +503,33 @@ func chat(c Client) error {
 				if err = c.post("prefer", Request{Agent: cur}, nil); err == nil {
 					note("Saved as " + who() + "'s preference.")
 				}
+			case "/now":
+				err = c.post("now", Request{Agent: cur}, nil)
+			case "/retry", "/edit":
+				var ms []struct {
+					Text string
+					Mine bool
+				}
+				if err = c.post("messages", Request{Agent: cur}, &ms); err != nil {
+					break
+				}
+				n := 1
+				for n <= len(ms) && !ms[len(ms)-n].Mine {
+					n++
+				}
+				if n > len(ms) {
+					err = bad("there is no message yet")
+					break
+				}
+				before := ms[len(ms)-n].Text
+				text := before
+				if word == "/edit" {
+					text = arg
+				}
+				if err = c.post("again", Request{Agent: cur, Before: before, Text: text, N: n}, nil); err == nil {
+					mine = true
+					continue
+				}
 			case "/window":
 				err = c.post("window", Request{Env: desktopEnv()}, nil)
 			case "/clear":
@@ -563,7 +599,7 @@ func chat(c Client) error {
 			switch e.Type {
 			case "user":
 				if !mine {
-					note(e.Name + " (window): " + e.Text)
+					note(e.Name + ": " + e.Text)
 				}
 				busy = true
 				if tty {
@@ -586,6 +622,12 @@ func chat(c Client) error {
 				}
 			case "undone":
 				note("Undone.")
+			case "queued":
+				if e.Text != "" {
+					note("Waiting to be sent: " + clip(e.Text, 200) + "  (/now)")
+				}
+			case "reload":
+				note("The earlier answer stays.")
 			case "notice", "error", "asks":
 				note(e.Text)
 			case "done":

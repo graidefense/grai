@@ -28,7 +28,7 @@ Then:
 2. Type `/model` and pick another model in the middle of the conversation. He is still Maxfield.
 3. Plug in a drive and run `grai move maxfield KALT1`. Now he lives there. Pull the drive out and he is gone; plug it into another computer and carry on.
 
-**Super+G** opens and closes the window. It is optional, and it shows the same conversation as the terminal, live. `grai setup` sets the key on GNOME and prints the line to add for sway, i3, Hyprland, KDE and Xfce.
+**Super+G** opens and closes the window. It is optional, and it shows the same conversation as the terminal, live. You can stop an answer, ask for another, change what you wrote, or write the next message while the agent is still answering. `grai setup` sets the key on GNOME and prints the line to add for sway, i3, Hyprland, KDE and Xfce.
 
 ## Managing agents
 

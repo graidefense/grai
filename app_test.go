@@ -512,6 +512,88 @@ func TestHistoryLimitForNewAgents(t *testing.T) {
 	}
 }
 
+func TestAgain(t *testing.T) {
+	n := 0
+	m := &model{reply: func(_, u string) string { n++; return fmt.Sprintf("%d: %s", n, u) }}
+	for _, kept := range []bool{true, false} { // with and without history.txt
+		n = 0
+		a, _, id, dir := one(t, m, "")
+		if !kept {
+			os.Remove(dir + "/history.txt")
+		}
+		texts := func() (s string) {
+			ls, _ := a.messages(id)
+			for _, l := range ls {
+				s += l.Text + "|"
+			}
+			return
+		}
+		again := func(before, text string, n int) {
+			t.Helper()
+			if err := a.Again(id, before, text, n); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(5 * time.Millisecond)
+			for range 400 {
+				a.mu.Lock()
+				busy := a.running[id] != nil
+				a.mu.Unlock()
+				if !busy {
+					return
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+		}
+		a.Turn(context.Background(), id, "one", "")
+		a.Turn(context.Background(), id, "two", "")
+		again("two", "two", 2)
+		if got := texts(); got != "one|1: one|two|3: two|" {
+			t.Fatal("retry:", got)
+		}
+		again("one", "uno", 4)
+		if got := texts(); got != "uno|4: uno|" {
+			t.Fatal("edit:", got)
+		}
+		if a.Again(id, "something else", "x", 2) == nil || a.Again(id, "uno", "x", 9) == nil {
+			t.Fatal("replaced the wrong message")
+		}
+		srv := a.cfg.Server
+		a.cfg.Server = "http://127.0.0.1:1" // no model: the old answer must stay
+		again("uno", "tres", 2)
+		if got := texts(); got != "uno|4: uno|" {
+			t.Fatal("lost an answer:", got)
+		}
+		a.cfg.Server = srv
+	}
+}
+
+func TestWaitingMessages(t *testing.T) {
+	started, finish := make(chan string, 9), make(chan bool, 9)
+	m := &model{reply: func(_, u string) string { started <- u; <-finish; return "ok" }}
+	a, _, id, dir := one(t, m, "")
+	a.Say(id, "first")
+	<-started
+	a.Say(id, "second")
+	a.Say(id, "third")
+	if q := a.view().Queued[id]; q != "second\n\nthird" {
+		t.Fatal(q)
+	}
+	a.stop(id) // send now
+	finish <- true
+	if u := <-started; !strings.HasSuffix(u, "second\n\nthird") {
+		t.Fatal(u)
+	}
+	a.Say(id, "fourth")
+	if back := a.takeQueued(id); back != "fourth" { // stop gives it back
+		t.Fatal(back)
+	}
+	finish <- true
+	time.Sleep(100 * time.Millisecond)
+	if len(started) != 0 || strings.Contains(read(t, dir, "history.txt"), "fourth") {
+		t.Fatal("sent it anyway")
+	}
+}
+
 func TestTidy(t *testing.T) {
 	m := &model{}
 	a, _, id, dir := one(t, m, "")

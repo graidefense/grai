@@ -133,28 +133,30 @@ type Request struct {
 	Before string            `json:"before"`
 	ID     string            `json:"id"`
 	Yes    bool              `json:"yes"`
+	N      int               `json:"n"`
 	Env    map[string]string `json:"env,omitempty"`
 }
 
 // View is everything an interface needs to draw itself.
 type View struct {
-	Name     string       `json:"name"`
-	Version  string       `json:"version"`
-	Agents   []AgentInfo  `json:"agents"`
-	Drives   []Drive      `json:"drives"`
-	Models   []Model      `json:"models"`
-	Suggest  []Suggestion `json:"suggest"`
-	Default  string       `json:"default"` // the model used without an agent
-	GPUs     []GPU        `json:"gpus"`
-	Engine   bool         `json:"engine"`
-	Ollama   bool         `json:"ollama"` // Ollama is running and can run its own models
-	OnCPU    bool         `json:"on_cpu"`
-	Pending  []Pending    `json:"pending"`
-	Jobs     []Event      `json:"jobs"`
-	Last     string       `json:"last"`
-	Remote   string       `json:"remote,omitempty"` // server that conversations are sent to
-	Thinking bool         `json:"thinking"`
-	Running  []string     `json:"running"`
+	Name     string            `json:"name"`
+	Version  string            `json:"version"`
+	Agents   []AgentInfo       `json:"agents"`
+	Drives   []Drive           `json:"drives"`
+	Models   []Model           `json:"models"`
+	Suggest  []Suggestion      `json:"suggest"`
+	Default  string            `json:"default"` // the model used without an agent
+	GPUs     []GPU             `json:"gpus"`
+	Engine   bool              `json:"engine"`
+	Ollama   bool              `json:"ollama"` // Ollama is running and can run its own models
+	OnCPU    bool              `json:"on_cpu"`
+	Pending  []Pending         `json:"pending"`
+	Jobs     []Event           `json:"jobs"`
+	Last     string            `json:"last"`
+	Remote   string            `json:"remote,omitempty"` // server that conversations are sent to
+	Thinking bool              `json:"thinking"`
+	Running  []string          `json:"running"`
+	Queued   map[string]string `json:"queued"`
 }
 
 func (a *App) view() View {
@@ -163,7 +165,7 @@ func (a *App) view() View {
 	defer a.mu.Unlock()
 	v := View{Name: a.cfg.Name, Version: version, Models: a.models, GPUs: a.gpus, Engine: engine, Ollama: a.ollamaUp,
 		Suggest: suggestions(a.gpus), Pending: a.pending, Thinking: a.cfg.Thinking,
-		Agents: []AgentInfo{}, Drives: []Drive{}, Jobs: []Event{}, Running: []string{}}
+		Agents: []AgentInfo{}, Drives: []Drive{}, Jobs: []Event{}, Running: []string{}, Queued: map[string]string{}}
 	v.OnCPU = a.engine.onCPU
 	v.Default, _ = a.chooseModel(nil)
 	if a.cfg.Server != "" && remote(a.cfg.Server) {
@@ -191,6 +193,9 @@ func (a *App) view() View {
 	v.Drives = append(v.Drives, a.blanks...)
 	for _, j := range a.jobs {
 		v.Jobs = append(v.Jobs, j)
+	}
+	for id, text := range a.queued {
+		v.Queued[id] = text
 	}
 	for id := range a.running {
 		v.Running = append(v.Running, id)
@@ -252,16 +257,23 @@ func (s *server) api() http.Handler {
 		if strings.TrimSpace(q.Text) == "" {
 			return nil, bad("write something first")
 		}
-		a.mu.Lock()
-		busy := a.running[q.Agent] != nil
-		a.mu.Unlock()
-		if busy {
-			return nil, bad("wait for the answer, or stop it first")
-		}
-		go a.Turn(context.Background(), q.Agent, strings.TrimSpace(q.Text), "")
+		a.Say(q.Agent, strings.TrimSpace(q.Text))
 		return nil, nil
 	})
-	post("stop", func(q Request) (any, error) { a.stop(q.Agent); return nil, nil })
+	// Stopping gives a waiting message back instead of sending it.
+	post("stop", func(q Request) (any, error) {
+		text := a.takeQueued(q.Agent)
+		a.stop(q.Agent)
+		return text, nil
+	})
+	post("unqueue", func(q Request) (any, error) { return a.takeQueued(q.Agent), nil })
+	post("now", func(q Request) (any, error) { a.stop(q.Agent); return nil, nil }) // what waits goes next
+	post("again", func(q Request) (any, error) {
+		if strings.TrimSpace(q.Text) == "" {
+			return nil, bad("write something first")
+		}
+		return nil, a.Again(q.Agent, q.Before, strings.TrimSpace(q.Text), q.N)
+	})
 	post("clear", func(q Request) (any, error) { return nil, a.clear(q.Agent) })
 	post("allow", func(q Request) (any, error) { return nil, a.allow(q.Agent, q.Yes) })
 	post("tasks", func(q Request) (any, error) { return nil, a.allowTasks(q.Agent, q.Yes) })

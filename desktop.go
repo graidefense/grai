@@ -108,7 +108,7 @@ func (w *window) open() (string, error) {
 		home, _ := os.UserHomeDir()
 		profile = filepath.Join(home, "snap", filepath.Base(bin), "common", "grai")
 	}
-	args := []string{"--app=" + w.url(), "--user-data-dir=" + profile, "--class=grai", "--window-size=480,760",
+	args := []string{"--app=" + w.url(), "--user-data-dir=" + profile, "--class=grai", "--window-size=960,720",
 		"--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions", "--disable-background-networking",
 		// Browsers talk to their makers in the background. This one holds
 		// private conversations, so it can reach this computer and nothing else.

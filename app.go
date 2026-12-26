@@ -86,6 +86,7 @@ type App struct {
 	models   []Model
 	gpus     []GPU
 	running  map[string]context.CancelFunc
+	queued   map[string]string // what the owner wrote during an answer
 	jobs     map[string]Event
 	tidied   map[string]bool
 	toolless map[string]bool // models on a server that turned out not to call tools
@@ -111,7 +112,7 @@ func newApp() (*App, error) {
 	return &App{
 		cfg: cfg, st: loadState(), drives: map[string]Drive{}, agents: map[string]*AgentInfo{},
 		declined: map[string]string{}, busyScan: map[string]time.Time{}, mem: map[string][]geist.Line{},
-		undos: map[string]undo{}, running: map[string]context.CancelFunc{}, jobs: map[string]Event{},
+		undos: map[string]undo{}, running: map[string]context.CancelFunc{}, queued: map[string]string{}, jobs: map[string]Event{},
 		tidied: map[string]bool{}, toolless: map[string]bool{}, ollamaOnly: map[string]bool{}, turn: make(chan struct{}, 1), subs: map[chan Event]bool{},
 	}, nil
 }
@@ -238,6 +239,7 @@ func (a *App) dropAgent(id string) {
 	title := a.agents[id].Title
 	delete(a.agents, id)
 	delete(a.mem, id)
+	delete(a.queued, id)
 	delete(a.declined, id)
 	delete(a.tidied, id)
 	for k, u := range a.undos {
@@ -542,8 +544,18 @@ func (a *App) messages(id string) ([]geist.Line, error) {
 
 // keep adds messages to history.txt, or to memory when no history is kept or
 // the drive can't be written. It returns old messages that are about to go.
-func (a *App) keep(id string, lines []geist.Line) (old []geist.Line) {
+//
+// With cut set, the last messages of the conversation make room for these:
+// the owner asked again, or changed what they had written.
+func (a *App) keep(id string, lines []geist.Line, cut int) (old []geist.Line) {
 	kept := false
+	a.mu.Lock()
+	m := min(cut, len(a.mem[id]))
+	if m > 0 {
+		a.mem[id] = a.mem[id][:len(a.mem[id])-m]
+	}
+	cut -= m
+	a.mu.Unlock()
 	err := errNoAgent
 	if id != "" {
 		err = a.with(id, func(_ AgentInfo, ag *geist.Agent) error {
@@ -551,7 +563,7 @@ func (a *App) keep(id string, lines []geist.Line) (old []geist.Line) {
 			if !ok {
 				return nil
 			}
-			h.Lines = append(h.Lines, lines...)
+			h.Lines = append(h.Lines[:len(h.Lines)-min(cut, len(h.Lines))], lines...)
 			err := ag.SetHistory(h)
 			o, rest := h.Split()
 			if errors.Is(err, geist.ErrFull) && len(o) > 0 {
@@ -580,8 +592,61 @@ func (a *App) keep(id string, lines []geist.Line) (old []geist.Line) {
 	return old
 }
 
+// Say takes a message from the owner. During an answer it waits its turn.
+func (a *App) Say(id, text string) {
+	a.mu.Lock()
+	if a.running[id] != nil {
+		if a.queued[id] != "" {
+			text = a.queued[id] + "\n\n" + text
+		}
+		a.queued[id] = text
+		a.mu.Unlock()
+		a.emit(Event{Type: "queued", Agent: id, Text: text})
+		return
+	}
+	a.mu.Unlock()
+	go a.Turn(context.Background(), id, text, "")
+}
+
+// takeQueued empties the queue: to send it, or to give it back to the owner.
+func (a *App) takeQueued(id string) string {
+	a.mu.Lock()
+	text := a.queued[id]
+	delete(a.queued, id)
+	a.mu.Unlock()
+	if text != "" {
+		a.emit(Event{Type: "queued", Agent: id})
+	}
+	return text
+}
+
+// Again answers a message of the owner anew, perhaps with other words. n is
+// its place counted from the end. It and everything after it are replaced,
+// but only once there is something to replace them with.
+func (a *App) Again(id, before, text string, n int) error {
+	a.mu.Lock()
+	busy := a.running[id] != nil
+	a.mu.Unlock()
+	if busy {
+		return errors.New("wait for the answer, or stop it first")
+	}
+	ls, err := a.messages(id)
+	if err != nil {
+		return err
+	}
+	if n < 1 || n > len(ls) || strings.TrimSpace(ls[len(ls)-n].Text) != strings.TrimSpace(before) {
+		return errors.New("the conversation has changed since. Open it again and retry")
+	}
+	go a.exchange(context.Background(), id, text, "", n)
+	return nil
+}
+
 // Turn runs one exchange: an answer to the owner, or a scheduled task.
 func (a *App) Turn(parent context.Context, id, text, task string) error {
+	return a.exchange(parent, id, text, task, 0)
+}
+
+func (a *App) exchange(parent context.Context, id, text, task string, cut int) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	a.mu.Lock()
@@ -595,9 +660,12 @@ func (a *App) Turn(parent context.Context, id, text, task string) error {
 		a.mu.Lock()
 		delete(a.running, id)
 		a.mu.Unlock()
+		if next := a.takeQueued(id); next != "" {
+			a.Say(id, next)
+		}
 	}()
 	if text != "" {
-		a.emit(Event{Type: "user", Agent: id, Name: a.cfg.Name, Text: text})
+		a.emit(Event{Type: "user", Agent: id, Name: a.cfg.Name, Text: text, Total: int64(cut)})
 	}
 	select {
 	case a.turn <- struct{}{}:
@@ -611,7 +679,7 @@ func (a *App) Turn(parent context.Context, id, text, task string) error {
 		}
 	}
 	defer func() { <-a.turn }()
-	err := a.answer(ctx, id, text, task)
+	err := a.answer(ctx, id, text, task, cut)
 	if err != nil && ctx.Err() == nil {
 		a.emit(Event{Type: "error", Agent: id, Text: err.Error()})
 	}
@@ -761,11 +829,18 @@ func prompt(sys, name string, hist []geist.Line, last string, limit int) []ChatM
 	return msgs
 }
 
-func (a *App) answer(ctx context.Context, id, text, task string) error {
+func (a *App) answer(ctx context.Context, id, text, task string, cut int) error {
 	hist, err := a.messages(id)
 	if err != nil {
 		return err
 	}
+	hist = hist[:len(hist)-min(cut, len(hist))]
+	replaced := false
+	defer func() {
+		if cut > 0 && !replaced { // nothing came of it, so show the old messages again
+			a.emit(Event{Type: "reload", Agent: id})
+		}
+	}()
 	if _, err := a.system(id, task, true); err != nil { // before a model is loaded for nothing
 		return err
 	}
@@ -869,7 +944,11 @@ func (a *App) answer(ctx context.Context, id, text, task string) error {
 	if said != "" {
 		lines = append(lines, geist.Line{Time: time.Now(), Name: name, Text: said})
 	}
-	old := a.keep(id, lines)
+	if cut > 0 && said == "" {
+		return err
+	}
+	replaced = true
+	old := a.keep(id, lines, cut)
 	if task != "" && said != "" {
 		a.mu.Lock()
 		title := name

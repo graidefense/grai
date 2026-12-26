@@ -21,7 +21,7 @@
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body {
-  display: grid; grid-template: "hub" auto "talk" minmax(0, 1fr) / minmax(0, 1fr);
+  display: grid; grid-template: "talk" minmax(0, 1fr) / minmax(0, 1fr);
   background: var(--steel); color: var(--ink);
   font: 16px/1.5 "Source Sans 3", "Source Sans Pro", "Cantarell", "Noto Sans", system-ui, sans-serif;
 }
@@ -34,38 +34,58 @@ button { cursor: pointer; }
 .link { background: none; border: 0; padding: 0; color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
 button:disabled { opacity: .5; cursor: default; }
 
-/* The hub: one card for each drive, four to a row like the ports of a hub. */
-#hub { grid-area: hub; padding: 12px 12px 10px; border-bottom: 1px solid var(--edge); max-height: 45vh; overflow: auto; }
-#cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
-.card {
-  position: relative; min-width: 0; padding: 8px 9px 9px; background: var(--plate); display: flex; flex-direction: column; gap: 4px;
-  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); border-bottom: 3px solid var(--edge);
+/* The agents: one row each, filled when it is the one you talk to. */
+#hub { grid-area: talk; display: none; z-index: 1; padding: 12px; overflow: auto; background: var(--steel); }
+.pick #hub { display: block; }
+.pick #talk > :not(#head) { visibility: hidden; }
+#cards { display: grid; gap: 7px; }
+.row1 {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; width: 100%; padding: 9px 14px 10px; text-align: left;
+  background: var(--plate); color: var(--ink); border: 0; clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 0 100%);
 }
-.card.on { border-bottom-color: var(--blue); }
-.card.asks { border-bottom-color: var(--straw); }
-.card.in { animation: slot .28s ease-out; }
-@keyframes slot { from { transform: translateY(-14px); } }
-@media (prefers-reduced-motion: reduce) { .card.in { animation: none; } }
-.card button { background: none; border: 0; padding: 0 12px 0 0; text-align: left; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
-.card button[aria-current=true] { color: var(--blue); }
-.card .wait { display: block; font-weight: 600; font-size: 13px; color: var(--straw); }
-.card .label { font-size: 13px; line-height: 1.25; color: var(--soft); overflow-wrap: anywhere; }
-.blocks { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; margin-top: auto; padding-top: 3px; }
+.row1:hover { background: color-mix(in srgb, var(--plate), var(--blue) 27%); }
+.row1:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.row1 b { font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; }
+.row1 .label { grid-column: 1; font-size: 14px; line-height: 1.35; color: var(--soft); overflow-wrap: anywhere; }
+.row1 .side { grid-area: 1 / 2 / 3 / 3; display: grid; justify-items: end; gap: 5px; padding-right: 5px; }
+.row1 .wait { font-weight: 600; font-size: 14px; line-height: 1.2; color: var(--straw); }
+.row1[aria-current=true] { background: var(--blue); color: var(--on-blue); }
+.row1[aria-current=true] :is(.label, .wait) { color: inherit; }
+.row1[aria-current=true]:focus-visible { outline-color: var(--on-blue); outline-offset: -5px; outline-width: 2px; }
+.row1.empty { background: none; border: 1px dashed var(--soft); clip-path: none; }
+.row1.empty b { font-size: 16px; font-weight: 600; }
+.row1.in { animation: slot .28s ease-out; }
+@keyframes slot { from { transform: translateX(-18px); } }
+@media (prefers-reduced-motion: reduce) { .row1.in { animation: none; } }
+.blocks { display: grid; grid-template-columns: repeat(8, 7px); gap: 2px; }
 .blocks i { height: 5px; background: var(--empty); }
 .blocks i.full { background: var(--blue); }
+.row1[aria-current=true] .blocks i { background: color-mix(in srgb, var(--on-blue), transparent 68%); }
+.row1[aria-current=true] .blocks i.full { background: var(--on-blue); }
 #hubline { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; font-size: 14px; color: var(--soft); }
-#cards:not(:empty) + #hubline { margin-top: 9px; }
+#cards:not(:empty) + #hubline { margin-top: 12px; }
+#pick { background: none; border: 0; padding: 0; font: inherit; color: inherit; letter-spacing: inherit; text-align: left; }
+#pick::after { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 0 4px 10px; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.pick #pick::after { transform: rotate(-135deg); margin-bottom: 0; }
+#pick span { font-size: 14px; font-weight: 600; color: var(--straw); margin-left: 10px; letter-spacing: 0; }
 
 /* The conversation */
 #talk { grid-area: talk; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--plate); }
-#head { padding: 12px 16px 9px; border-bottom: 1px solid var(--edge); }
+#head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; padding: 12px 16px 10px; border-bottom: 1px solid var(--edge); }
 #head h1 { margin: 0; font-size: 25px; line-height: 1.15; font-weight: 700; letter-spacing: -.01em; }
-#tools { display: flex; flex-wrap: wrap; gap: 5px 14px; align-items: center; margin-top: 5px; font-size: 14px; }
-#model { max-width: 220px; background: transparent; border: 0; border-bottom: 1px solid var(--edge); padding: 1px 0; }
-#model option { background: var(--plate); color: var(--ink); }
+#tools { display: flex; flex-wrap: wrap; gap: 5px 14px; align-items: center; font-size: 14px; }
 #log { flex: 1; overflow-y: auto; padding: 14px 16px; }
 #log > * { max-width: 44rem; margin: 0 auto 13px; }
-.me { width: fit-content; max-width: min(85%, 36rem) !important; margin-right: max(0px, calc((100% - 44rem) / 2)) !important; background: var(--steel); padding: 7px 12px; border-radius: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#log > .msg { margin-bottom: 5px; }
+.msg.mine { display: flex; flex-direction: column; align-items: flex-end; }
+.me { max-width: min(85%, 36rem); background: var(--steel); padding: 7px 12px; border-radius: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.do { display: flex; gap: 14px; min-height: 22px; font-size: 13px; opacity: 0; }
+.msg:hover .do, .msg:focus-within .do, .msg.last .do { opacity: 1; }
+.do button { color: var(--soft); text-decoration: none; }
+.do button:hover { color: var(--blue); text-decoration: underline; }
+.msg:not(.last) .retry, .busy .retry, .busy .change { display: none; }
+.msg form { width: 100%; }
+.msg textarea { width: 100%; padding: 8px 10px; background: var(--steel); border: 1px solid var(--soft); border-radius: 3px; resize: vertical; }
 .it { overflow-wrap: anywhere; }
 .it p { margin: 0 0 8px; white-space: pre-wrap; } .it p:last-child { margin: 0; }
 .it pre { margin: 0 0 8px; padding: 9px 11px; background: var(--steel); overflow-x: auto; font-size: 14px; line-height: 1.4; }
@@ -82,6 +102,9 @@ button:disabled { opacity: .5; cursor: default; }
 .offer small { color: var(--soft); font-size: 14px; grid-column: 1; }
 .offer button { grid-area: 1 / 2 / 3 / 3; }
 progress { width: 100%; height: 8px; accent-color: var(--blue); }
+#wait { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 9px 14px 0; border-top: 1px solid var(--edge); font-size: 14px; }
+#wait span { flex: 1 1 12rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
+#wait + form#say { border-top: 0; }
 form#say { display: flex; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--edge); align-items: flex-end; }
 #text { flex: 1; min-width: 0; resize: none; max-height: 38vh; padding: 8px 10px; background: transparent; border: 1px solid var(--soft); border-radius: 3px; line-height: 1.4; }
 
@@ -89,25 +112,34 @@ dialog { width: min(40rem, calc(100vw - 24px)); max-height: calc(100vh - 24px); 
 dialog::backdrop { background: rgb(10 18 24 / .5); }
 dialog h2 { margin: 0 0 6px; font-size: 21px; line-height: 1.2; }
 dialog p { margin: 0 0 12px; }
+dialog section { border-top: 1px solid var(--edge); padding: 11px 0 13px; }
+dialog h3 { margin: 0 0 6px; font-size: 16px; }
+dialog section p { margin-bottom: 8px; color: var(--soft); }
+dialog .clip { white-space: pre-wrap; max-height: 4.5em; overflow: hidden; }
+dialog .row.end { justify-content: flex-end; }
 dialog textarea, dialog input, dialog select { width: 100%; padding: 8px 10px; background: var(--steel); border: 1px solid var(--edge); border-radius: 3px; margin-bottom: 12px; }
 dialog label { display: block; font-weight: 600; }
 dialog .err { color: var(--straw); font-weight: 600; }
 dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 16px; margin: 0 0 14px; }
 dialog dt { color: var(--soft); } dialog dd { margin: 0; overflow-wrap: anywhere; }
 
-@media (min-width: 800px) {
-  body { grid-template: "hub talk" minmax(0, 1fr) / 270px minmax(0, 1fr); }
-  #hub { border: 0; border-right: 1px solid var(--edge); max-height: none; }
-  #cards { grid-template-columns: 1fr 1fr; }
+@media (min-width: 700px) {
+  body { grid-template: "hub talk" minmax(0, 1fr) / 300px minmax(0, 1fr); }
+  #hub { grid-area: hub; display: block; border-right: 1px solid var(--edge); }
+  .pick #talk > :not(#head) { visibility: visible; }
+  #hubline .back { display: none; }
+  #pick { pointer-events: none; }
+  #pick::after, #pick span { display: none; }
 }
 </style>
 </head>
 <body>
 <aside id="hub" aria-label="Drives"><div id="cards"></div><div id="hubline"></div></aside>
 <main id="talk">
-  <header id="head"><h1 id="who">grai</h1><div id="tools"></div></header>
+  <header id="head"><h1><button type="button" id="pick" title="Choose an agent"></button></h1><div id="tools"></div></header>
   <div id="log" role="log" aria-live="polite"></div>
-  <form id="say"><textarea id="text" rows="1" aria-label="Message"></textarea><button class="act" id="go">Send</button></form>
+  <div id="wait" hidden></div>
+  <form id="say"><textarea id="text" rows="1" aria-label="Message"></textarea><button type="button" class="quiet" id="halt" title="Stop the answer (Esc)" hidden>Stop</button><button class="act" id="go">Send</button></form>
 </main>
 <dialog id="sheet"></dialog>
 <script>
@@ -135,41 +167,38 @@ const drive = id => S.drives.find(d => d.id === id);
 const waits = a => a.status === "new" || a.status === "changed";
 const size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1048576 ? Math.round(n / 1048576) + " MB" : Math.ceil(n / 1024) + " KB";
 
-/* The hub */
+/* The agents */
+function meter(d) {
+  if (!d.dev || !d.size) return null;
+  const full = Math.min(16, Math.ceil((d.size - d.free) / d.size * 16));
+  const m = el("span", { className: "blocks", title: size(d.free) + " free of " + size(d.size) }, ...Array.from({ length: 16 }, (_, i) => el("i", { className: i < full ? "full" : "" })));
+  m.setAttribute("role", "img");
+  m.setAttribute("aria-label", m.title);
+  return m;
+}
+
 function drawHub() {
-  const cards = S.drives.filter(d => d.label !== "This computer" || S.agents.some(a => a.drive === d.id)).map(d => {
-    const here = S.agents.filter(a => a.drive === d.id);
-    const c = el("div", { className: "card" });
-    if (here.some(a => a.id === cur)) c.classList.add("on");
-    if (here.some(waits)) c.classList.add("asks");
-    if (!known.has(d.id)) c.classList.add("in");
-    for (const a of here) {
-      const b = el("button", { type: "button", textContent: a.title, onclick: () => choose(a.id) },
-        waits(a) && el("span", { className: "wait", textContent: "waiting" }),
-        a.status === "allowed" && a.unread > 0 && el("span", { className: "wait", textContent: a.unread === 1 ? "1 message" : a.unread + " messages" }));
+  const rows = S.drives.flatMap(d => {
+    const here = S.agents.filter(a => a.drive === d.id), fresh = known.has(d.id) ? "" : " in";
+    if (!here.length) return d.label === "This computer" ? [] : [el("button", { type: "button", className: "row1 empty" + fresh, disabled: d.blank, onclick: () => newAgent(d.id) },
+      el("b", { textContent: d.blank ? "Not formatted yet" : "Make an agent here" }), el("span", { className: "label", textContent: d.label }), el("span", { className: "side" }, meter(d)))];
+    return here.map(a => {
+      const b = el("button", { type: "button", className: "row1" + fresh, onclick: () => choose(a.id) },
+        el("b", { textContent: a.title }), el("span", { className: "label", textContent: d.label }),
+        el("span", { className: "side" }, waits(a) ? el("span", { className: "wait", textContent: "waiting" })
+          : a.status === "allowed" && a.unread > 0 && el("span", { className: "wait", textContent: a.unread === 1 ? "1 message" : a.unread + " messages" }), meter(d)));
       b.setAttribute("aria-current", a.id === cur);
-      c.append(b);
-    }
-    if (!here.length) c.append(d.blank ? el("span", { className: "label", textContent: "Not formatted yet" })
-      : btn("Make an agent here", () => newAgent(d.id), "link"));
-    c.append(el("span", { className: "label", textContent: d.label }));
-    if (d.dev && d.size) {
-      const full = Math.min(16, Math.ceil((d.size - d.free) / d.size * 16));
-      const m = el("div", { className: "blocks", title: size(d.free) + " free of " + size(d.size) });
-      m.setAttribute("role", "img");
-      m.setAttribute("aria-label", m.title);
-      for (let i = 0; i < 16; i++) m.append(el("i", { className: i < full ? "full" : "" }));
-      c.append(m);
-    }
-    return c;
+      return b;
+    });
   });
   known = new Set(S.drives.map(d => d.id));
-  $("cards").replaceChildren(...cards);
+  $("cards").replaceChildren(...rows);
   const w = S.agents.filter(waits);
   $("hubline").replaceChildren(...[
     !S.drives.some(d => d.dev) && el("span", { textContent: "No drive is plugged in." }),
     w.length > 1 && btn("Allow all " + w.length + " agents", () => allowAll(w), "link"),
     btn("Make an agent", () => newAgent(), "link"),
+    btn("Back to the conversation", () => document.body.classList.remove("pick"), "link back"),
   ].filter(Boolean));
 }
 
@@ -185,6 +214,7 @@ const allowAll = w => sheet(s => {
 
 /* The conversation */
 async function choose(id) {
+  document.body.classList.remove("pick");
   cur = id; left = ""; shown = null;
   await draw();
   $("text").focus();
@@ -192,21 +222,38 @@ async function choose(id) {
 
 function drawHead() {
   const a = agent(cur), t = $("tools");
-  $("who").textContent = a ? a.title : "No agent";
+  const more = S.agents.filter(x => x.id !== cur && waits(x)).length;
+  $("pick").replaceChildren(a ? a.title : "No agent", ...(more ? [el("span", { textContent: more + " waiting" })] : []));
   document.title = a ? a.title : "grai";
-  const now = a ? a.model : S.default;
-  const m = el("select", { id: "model", title: "Model", onchange: attempt(async () => { await api("model", { agent: cur || "", name: m.value }); note("Now using " + m.value + ". The conversation goes on."); }) },
-    ...S.models.map(x => el("option", { value: x.name, textContent: x.name, selected: x.name === now })));
-  m.setAttribute("aria-label", "Model");
   const ok = a && a.status === "allowed";
   t.replaceChildren(...[
-    S.models.length > 0 && m,
-    ok && (a.prefers || [])[0] !== now && now && btn("Save as " + a.title + "'s preference", attempt(async () => { await api("prefer", { agent: cur }); note("Saved as " + a.title + "'s preference.", "kept"); }), "link"),
-    ok && btn("Memory", () => edit("memory", "What " + a.title + " remembers", "One fact on each line works well. You can change anything."), "link"),
-    ok && btn("Instructions", () => edit("instructions", "Who " + a.title + " is", "Keep it short, because small models read little at once."), "link"),
-    a && btn("Drive", () => about(drive(a.drive)), "link"),
-    btn("Models", models, "link"),
+    ok && btn("Memory", attempt(() => edit("memory", "What " + a.title + " remembers", "One fact on each line works well. You can change anything.")), "link"),
+    btn("Settings", settings, "link"),
   ].filter(Boolean));
+}
+
+/* Settings: what is needed now and then, for this agent and for grai */
+function settings() {
+  const a = agent(cur), ok = a && a.status === "allowed", d = a && drive(a.drive), now = a ? a.model : S.default;
+  sheet(s => {
+    const part = (title, ...kids) => s.append(el("section", {}, el("h3", { textContent: title }), ...kids));
+    s.append(el("h2", { textContent: a ? "Settings for " + a.title : "Settings" }));
+    if (S.models.length) {
+      const m = el("select", { onchange: async () => {
+        try { await api("model", { agent: cur || "", name: m.value }); note("Now using " + m.value + ". The conversation goes on."); S = await api("state"); settings(); } catch (e) { failed(s, e); }
+      } }, ...S.models.map(x => el("option", { value: x.name, textContent: x.name, selected: x.name === now })));
+      m.setAttribute("aria-label", "Model");
+      part("Model", m, a && a.model_note && el("p", { textContent: a.model_note }), el("div", { className: "row" },
+        ok && now && (a.prefers || [])[0] !== now && btn("Save as " + a.title + "'s preference", async () => { try { await api("prefer", { agent: cur }); S = await api("state"); settings(); } catch (e) { failed(s, e); } }),
+        btn("Get more models", models)));
+    } else part("Model", el("div", { className: "row" }, btn("Get a model", models)));
+    if (ok) part("Instructions", el("p", { className: "clip", textContent: a.instructions }), btn("Change instructions", async () => {
+      try { await edit("instructions", "Who " + a.title + " is", "Keep it short, because small models read little at once."); } catch (e) { failed(s, e); }
+    }));
+    if (d) part("Lives on", el("p", { textContent: d.label + (d.fram ? ", " + d.kind + " with F-RAM" : "") + (d.dev ? ", " + size(d.free) + " free of " + size(d.size) : "") }), btn("About this " + (d.dev ? "drive" : "folder"), () => about(d)));
+    if (ok) part("Conversation", btn("Empty the conversation", async () => { try { await api("clear", { agent: cur }); s.close(); } catch (e) { failed(s, e); } }));
+    s.append(el("div", { className: "row end" }, btn("Done", () => s.close(), "act")));
+  });
 }
 
 function render(text) {
@@ -222,6 +269,59 @@ function render(text) {
     }
   });
   return box;
+}
+
+/* Messages, and what can be done with them */
+function message(text, mine, time = "") {
+  const body = mine ? el("div", { className: "me", textContent: text }) : render(text);
+  body.title = time;
+  const copy = btn("Copy", attempt(async () => { await navigator.clipboard.writeText(m.raw); copy.textContent = "Copied"; setTimeout(() => copy.textContent = "Copy", 1200); }), "link");
+  const m = el("div", { className: "msg" + (mine ? " mine" : "") }, body, el("div", { className: "do" }, copy,
+    mine ? btn("Edit", () => rewrite(m), "link change") : btn("Retry", attempt(() => retry(m)), "link retry")));
+  m.raw = text;
+  return m;
+}
+const all = () => [...document.querySelectorAll("#log > .msg")];
+function last() {
+  const ms = all();
+  ms.forEach((m, i) => m.classList.toggle("last", i === ms.length - 1));
+}
+// askAgain asks for a new answer to one of the owner's messages. What follows it is replaced.
+const askAgain = (m, text) => { const ms = all(); return api("again", { agent: cur || "", before: m.raw, text, n: ms.length - ms.indexOf(m) }); };
+function retry(m) {
+  const ms = all();
+  let i = ms.indexOf(m);
+  while (i >= 0 && !ms[i].classList.contains("mine")) i--;
+  if (i < 0) throw new Error("There is no message to answer again.");
+  return askAgain(ms[i], ms[i].raw);
+}
+function rewrite(m) {
+  const old = [...m.childNodes], later = all().length - all().indexOf(m) > 2;
+  const t = el("textarea", { value: m.raw, rows: Math.min(8, m.raw.split("\n").length + 1) });
+  t.setAttribute("aria-label", "Your message");
+  const back = () => m.replaceChildren(...old);
+  const f = el("form", { onsubmit: attempt(async e => { e.preventDefault(); if (t.value.trim()) { await askAgain(m, t.value); } }) }, t,
+    later && el("p", { className: "note", textContent: "Everything after this message will be removed from the conversation." }),
+    el("div", { className: "row" }, el("button", { className: "act", textContent: "Send" }), btn("Cancel", back)));
+  t.onkeydown = e => { if (e.key === "Escape") { e.stopPropagation(); back(); } if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
+  m.replaceChildren(f); t.focus();
+}
+
+function working() {
+  const b = busy.has(cur || "");
+  $("halt").hidden = !b;
+  $("log").classList.toggle("busy", b);
+}
+const stop = attempt(async () => { const back = await api("stop", { agent: cur || "" }); if (back) giveBack(back); });
+$("halt").onclick = stop;
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").open && busy.has(cur || "")) stop(); });
+function giveBack(text) { $("text").value = [text, $("text").value].filter(Boolean).join("\n\n"); grow(); $("text").focus(); }
+function waiting(text) {
+  $("wait").hidden = !text || $("say").hidden;
+  $("wait").replaceChildren(el("span", { textContent: "Waiting: " + (text || ""), title: text || "" }),
+    btn("Send now", attempt(() => api("now", { agent: cur || "" })), "link"),
+    btn("Edit", attempt(async () => giveBack(await api("unqueue", { agent: cur || "" }))), "link"),
+    btn("Discard", attempt(() => api("unqueue", { agent: cur || "" })), "link"));
 }
 
 const atEnd = () => $("log").scrollHeight - $("log").scrollTop - $("log").clientHeight < 60;
@@ -242,7 +342,7 @@ function setStatus(text) {
 
 async function draw() {
   drawHub();
-  if (cur && !agent(cur)) { left = $("who").textContent; cur = null; shown = null; }
+  if (cur && !agent(cur)) { left = $("pick").firstChild?.textContent || "The agent"; cur = null; shown = null; }
   // After an agent leaves, nobody takes its place unasked. Otherwise the next
   // message could reach the wrong one.
   if (!cur && !left) {
@@ -255,7 +355,8 @@ async function draw() {
   const ready = S.engine || S.models.some(m => m.source === "server" || m.source === "ollama" && S.ollama);
   $("say").hidden = !ok || !ready || !S.models.length;
   $("text").placeholder = a ? "Write to " + a.title : "Write something";
-  $("go").textContent = busy.has(cur || "") ? "Stop" : "Send";
+  working();
+  waiting((S.queued || {})[cur || ""]);
   const key = (cur || "") + (a ? a.status : "") + $("say").hidden;
   if (shown !== key) {
     shown = key; live = null; status = null;
@@ -266,7 +367,8 @@ async function draw() {
     if (id !== cur || shown !== key) return;
     if (!a && !ms.length) put(el("div", { className: "plain" }, el("h2", { textContent: left ? left + " has left" : "Plug in a drive to meet your agent" }),
       el("p", { textContent: "You can also just write. Without an agent there is no memory, so this conversation will be forgotten." }), btn("Make an agent", () => newAgent())));
-    for (const m of ms) put(m.mine ? el("div", { className: "me", textContent: m.text, title: m.time }) : Object.assign(render(m.text), { title: m.time }));
+    for (const m of ms) $("log").append(message(m.text, m.mine, m.time));
+    last();
     if (a && a.model_note) note(a.model_note);
     for (const w of a && a.wishes || []) note(a.title + " would like to read " + (w === "*" ? "everyone's" : w + "'s") + " memory. To agree, run: grai allow " + a.name + " read " + (w === "*" ? "'*'" : w));
     if (S.remote && S.models.find(m => m.name === (a ? a.model : S.default) && m.source === "server")) note("This model runs on " + S.remote + ". What you write" + (a ? ", and " + a.title + "'s instructions and memory, are" : " is") + " sent there.", "bad");
@@ -357,7 +459,7 @@ function about(d) {
     else if (d.dev) s.append(el("p", {}, "Any drive works. An agent's memory is small, rewritten after every exchange and meant to last, which is what F-RAM drives are made for. ", link("About F-RAM drives", "kaltstahl")));
     else s.append(el("p", { textContent: "This agent lives in a folder on this computer. To take it with you, plug in a drive and run: grai move " + (S.agents.find(a => a.drive === d.id && a.id === cur) || { name: "NAME" }).name + " DRIVE" }));
     s.append(el("p", { textContent: d.dev ? "Everything is saved as you go. When no answer is being written, you can pull the drive out." : "" }),
-      el("div", { className: "row" }, btn("Close", () => s.close(), "act"), cur && btn("Empty the conversation", async () => { try { await api("clear", { agent: cur }); s.close(); } catch (e) { failed(s, e); } })));
+      el("div", { className: "row" }, btn("Back to settings", settings), btn("Done", () => s.close(), "act")));
   });
 }
 
@@ -387,10 +489,11 @@ function newAgent(on) {
   });
 }
 
+$("pick").onclick = () => document.body.classList.toggle("pick");
+
 /* Writing */
 $("say").onsubmit = attempt(async e => {
   e.preventDefault();
-  if (busy.has(cur || "")) return api("stop", { agent: cur || "" });
   const text = $("text").value.trim();
   if (!text) return;
   $("text").value = ""; grow();
@@ -423,23 +526,30 @@ function on(e) {
   }
   if (e.agent !== (cur || "")) return;
   switch (e.type) {
-    case "user": put(el("div", { className: "me", textContent: e.text })); live = null; liveText = ""; $("go").textContent = "Stop"; $("log").scrollTop = $("log").scrollHeight; setStatus("…"); break;
+    case "user": {
+      const ms = all(), from = e.total && ms[ms.length - e.total];
+      if (from) { while (from.nextSibling) from.nextSibling.remove(); from.remove(); }
+      document.querySelector("#log > .plain")?.remove();
+      status = null; put(message(e.text, true)); last(); live = null; liveText = ""; working(); $("log").scrollTop = $("log").scrollHeight; setStatus("…"); break;
+    }
+    case "queued": waiting(e.text); break;
+    case "reload": note("The earlier answer stays."); shown = null; refresh(); break;
     case "thinking": if (!status || status.textContent !== "Thinking…") setStatus("Thinking…"); break;
     case "loading": case "waiting": case "status": setStatus(e.text.replace(/\.$/, "") + "…"); break;
     case "delta": {
       setStatus(); liveText += e.text;
-      const stick = atEnd(), next = render(liveText);
-      if (live) live.replaceWith(next); else put(next);
-      live = next;
+      const stick = atEnd();
+      if (live) { live.firstChild.replaceWith(render(liveText)); live.raw = liveText; }
+      else { live = put(message(liveText, false)); last(); }
       if (stick) $("log").scrollTop = $("log").scrollHeight;
       break;
     }
-    case "speed": if (live && e.speed) live.title = e.speed.toFixed(0) + " tokens per second"; break;
+    case "speed": if (live && e.speed) live.firstChild.title = e.speed.toFixed(0) + " tokens per second"; break;
     case "action": note(e.text, "kept", e.undo); break;
     case "undone": { const u = $("u" + e.undo); if (u) u.replaceWith("Undone"); break; }
     case "notice": case "error": setStatus(); note(e.text, "bad"); break;
     case "cleared": shown = null; refresh(); break;
-    case "done": setStatus(); live = null; liveText = ""; $("go").textContent = "Send"; break;
+    case "done": setStatus(); live = null; liveText = ""; working(); break;
   }
 }
 
