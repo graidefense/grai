@@ -941,13 +941,13 @@ func (a *App) act(id string, c ToolCall) (string, bool) {
 			break
 		}
 		err = a.change(id, x.File, "Saved a note in "+x.File, "", "", func(string) (string, error) { return x.Text + "\n", nil })
-	case "clear_message":
+	case "delete_message":
 		err = a.with(id, func(_ AgentInfo, ag *geist.Agent) error { return ag.Done(x.File) })
 		if err != nil {
 			return "There is no such message.", true
 		}
 		a.saved(id)
-		a.emit(Event{Type: "action", Agent: id, Text: "Cleared a message from the inbox"})
+		a.emit(Event{Type: "action", Agent: id, Text: "Deleted a message from the inbox"})
 	case "send_message":
 		a.propose(id, x.To, x.Text)
 		return "Your owner is being asked.", false

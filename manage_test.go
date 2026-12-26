@@ -89,7 +89,7 @@ func TestAccessRules(t *testing.T) {
 	os.WriteFile(dirs["alan"]+"/mem/memory.txt", []byte("- secret of alan\n"), 0o644)
 	// Reading never means writing.
 	m.reply = func(_, _ string) string {
-		return `{{write_file {"file":"alan/memory.txt","text":"x"}}}{{clear_message {"file":"alan/x"}}}ok`
+		return `{{write_file {"file":"alan/memory.txt","text":"x"}}}{{delete_message {"file":"alan/x"}}}ok`
 	}
 	a.Turn(context.Background(), id["carl"], "x", "")
 	if s := read(t, dirs["alan"], "mem/memory.txt"); s != "- secret of alan\n" {

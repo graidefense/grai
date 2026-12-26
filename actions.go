@@ -16,7 +16,7 @@ var tools = json.RawMessage(`[
 {"type":"function","function":{"name":"forget","description":"Remove a fact from your memory.","parameters":{"type":"object","properties":{"name":{"type":"string","description":"the name of the fact, or heading:name"}},"required":["name"]}}},
 {"type":"function","function":{"name":"read_file","description":"Read one of your own files, or a file of an agent whose memory you may read.","parameters":{"type":"object","properties":{"file":{"type":"string","description":"garden.txt, or alan/memory.txt for another agent's, or alan/garden:south wall for a single fact"}},"required":["file"]}}},
 {"type":"function","function":{"name":"write_file","description":"Save or replace a longer note in a file of your own.","parameters":{"type":"object","properties":{"file":{"type":"string","description":"a simple name such as garden.txt"},"text":{"type":"string"}},"required":["file","text"]}}},
-{"type":"function","function":{"name":"clear_message","description":"Remove a message from your inbox when you have dealt with it.","parameters":{"type":"object","properties":{"file":{"type":"string","description":"the message file"}},"required":["file"]}}},
+{"type":"function","function":{"name":"delete_message","description":"Delete a message from your inbox when you have dealt with it. It cannot be brought back.","parameters":{"type":"object","properties":{"file":{"type":"string","description":"the message file"}},"required":["file"]}}},
 {"type":"function","function":{"name":"send_message","description":"Leave a message for another agent. Your owner is asked first.","parameters":{"type":"object","properties":{"to":{"type":"string","description":"the agent's name"},"text":{"type":"string"}},"required":["to","text"]}}}
 ]`)
 
