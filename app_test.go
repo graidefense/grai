@@ -979,6 +979,15 @@ func TestParseGPUs(t *testing.T) {
 	}
 }
 
+func TestGsettingsText(t *testing.T) {
+	if got := variant(quote("/home/p/a b/grai") + " window"); got != `"'/home/p/a b/grai' window"` {
+		t.Error(got)
+	}
+	if got := variant(`a"b\c`); got != `"a\"b\\c"` {
+		t.Error(got)
+	}
+}
+
 func TestGnomeKeyList(t *testing.T) {
 	for in, want := range map[string]string{"@as []": "['/g/']", "['/a/']\n": "['/a/', '/g/']", "['/a/', '/g/']": "['/a/', '/g/']"} {
 		if got := addKey(in, "/g/"); got != want {

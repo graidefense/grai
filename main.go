@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-var version = "0.6.0"
+var version = "0.6.1"
 
 const usage = `grai: talk to your agents
 
@@ -25,6 +25,7 @@ const usage = `grai: talk to your agents
 Agents. Each has one home: this computer or a drive.
   grai agents                   list them, and where they live
   grai new NAME [PLACE]         make one
+  grai edit NAME                say who it is and how it should behave
   grai move NAME PLACE          take one with you, or bring it home
   grai copy NAME PLACE [NEWNAME]
   grai backup NAME [PLACE]      save a dated copy, on this computer unless you say where
@@ -80,7 +81,7 @@ func run(cmd string, args []string) error {
 		}
 		return nil
 	case "", "window", "setup", "say", "new", "agents", "folder", "models", "get", "engine",
-		"move", "copy", "backup", "backups", "restore", "remove", "allow", "deny", "access":
+		"move", "copy", "edit", "backup", "backups", "restore", "remove", "allow", "deny", "access":
 	default:
 		return fmt.Errorf("there is no command %q. Try: grai help", cmd)
 	}
@@ -100,7 +101,7 @@ func run(cmd string, args []string) error {
 		return say(c, text)
 	case "new":
 		return newAgent(c, args)
-	case "move", "copy", "backup", "backups", "restore", "remove", "allow", "deny", "access":
+	case "move", "copy", "edit", "backup", "backups", "restore", "remove", "allow", "deny", "access":
 		return manage(c, cmd, args)
 	case "agents":
 		v, err := settled(c)
@@ -187,6 +188,14 @@ func setup(c Client) error {
 	self, err := os.Executable()
 	if err != nil {
 		return err
+	}
+	if !inPath(self) && yes(in, "Copy grai to ~/.local/bin, so that it stays in one place?") {
+		if self, err = install(self); err != nil {
+			return err
+		}
+		if !inPath(self) {
+			fmt.Println("Your shell doesn't look in ~/.local/bin yet. Logging in again often fixes that.")
+		}
 	}
 	v, err := settled(c)
 	if err != nil {

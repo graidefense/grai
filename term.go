@@ -131,29 +131,26 @@ func newAgent(c Client, args []string) error {
 	if err != nil {
 		return err
 	}
-	in := bufio.NewReader(os.Stdin)
-	ask := func(q string) string {
-		fmt.Print(q + " ")
-		s, _ := in.ReadString('\n')
-		return strings.TrimSpace(s)
-	}
-	if err := check("new", args); err != nil {
-		return err
-	}
-	name, where := arg(args, 0), arg(args, 1)
+	name := arg(args, 0)
 	if name == "" {
-		name = ask("What is the agent's name?")
+		fmt.Print("What is the agent's name? ")
+		name, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+		name = strings.TrimSpace(name)
 	}
-	d, err := v.place(where)
+	d, err := v.place(arg(args, 1))
 	if err != nil {
 		return err
 	}
-	text := ask("Who is it, and how should it behave? One line is enough; Enter for a plain start:")
 	var id string
-	if err := c.post("new", Request{Drive: d.ID, Name: name, Text: text}, &id); err != nil {
+	if err := c.post("new", Request{Drive: d.ID, Name: name}, &id); err != nil {
 		return err
 	}
-	fmt.Println("Ready, on " + d.Label + ". Start talking with: grai")
+	_, name, _ = strings.Cut(id, "/")
+	shown := name
+	if strings.Contains(name, " ") {
+		shown = quote(name)
+	}
+	fmt.Printf("%s is ready, on %s. Start talking with: grai\nTo say who it is and how it should behave: grai edit %s\n", name, d.Label, shown)
 	return nil
 }
 

@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -24,6 +26,7 @@ var forms = map[string]struct {
 }{
 	"access": {0, "access"}, "backups": {0, "backups"},
 	"new": {2, "new NAME [PLACE]"}, "move": {2, "move NAME PLACE"}, "copy": {3, "copy NAME PLACE [NEWNAME]"},
+	"edit":   {1, "edit NAME"},
 	"backup": {2, "backup NAME [PLACE]"}, "restore": {3, "restore NAME [DATE] [PLACE]"}, "remove": {1, "remove NAME"},
 	"allow": {3, "allow NAME [read NAME]"}, "deny": {3, "deny NAME [read NAME]"},
 }
@@ -238,6 +241,9 @@ func manage(c Client, cmd string, args []string) error {
 	if err != nil {
 		return err
 	}
+	if cmd == "edit" {
+		return edit(c, a)
+	}
 	from := v.drive(a.Drive)
 	if cmd == "remove" {
 		if !sure(fmt.Sprintf("Delete %s from %s, with everything it remembers?", a.Title, from.Label)) {
@@ -310,4 +316,48 @@ func showAccess(c Client) error {
 		fmt.Println("Note: " + l)
 	}
 	return nil
+}
+
+// edit opens an agent's instructions in the owner's editor. Saving through
+// grai keeps the permission, because the owner made the change here.
+func edit(c Client, a AgentInfo) error {
+	if a.Status != "allowed" {
+		return fmt.Errorf("%s isn't allowed on this computer yet. First: grai allow %s", a.Title, a.Name)
+	}
+	var before string
+	if err := c.post("read", Request{Agent: a.ID, Name: "instructions"}, &before); err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp(os.Getenv("XDG_RUNTIME_DIR"), "grai-")
+	if err != nil {
+		return err
+	}
+	file := filepath.Join(dir, "system.txt")
+	if err := os.WriteFile(file, []byte(before), 0o600); err != nil {
+		return err
+	}
+	editor := os.Getenv("VISUAL")
+	for _, e := range []string{os.Getenv("EDITOR"), "nano", "vi"} {
+		if _, err := exec.LookPath(e); editor == "" && (e == os.Getenv("EDITOR") && e != "" || err == nil) {
+			editor = e
+		}
+	}
+	if editor == "" {
+		return bad("no editor found. Set one, for example: export EDITOR=nano")
+	}
+	cmd := exec.Command("sh", "-c", editor+` "$1"`, "sh", file) // EDITOR may hold options
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	err = cmd.Run()
+	after, rerr := os.ReadFile(file)
+	if err == nil && rerr == nil && string(after) != before {
+		err = c.post("write", Request{Agent: a.ID, Name: "instructions", Before: before, Text: string(after)}, nil)
+		if err != nil { // don't lose what the owner wrote
+			return fmt.Errorf("%w. Your text is in %s", err, file)
+		}
+		fmt.Println("Saved. " + a.Title + " follows it from the next message.")
+	} else if err == nil && rerr == nil {
+		fmt.Println("Nothing changed.")
+	}
+	os.RemoveAll(dir)
+	return err
 }

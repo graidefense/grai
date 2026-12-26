@@ -251,9 +251,9 @@ func setHotkey(bin string) error {
 	}
 	key := keysPath + ".custom-keybinding:" + p
 	for _, c := range [][]string{
-		{"set", key, "name", "grai"},
-		{"set", key, "command", quote(bin) + " window"},
-		{"set", key, "binding", "<Super>g"},
+		{"set", key, "name", variant("grai")},
+		{"set", key, "command", variant(quote(bin) + " window")},
+		{"set", key, "binding", variant("<Super>g")},
 		{"set", keysPath, "custom-keybindings", addKey(string(out), p)},
 	} {
 		if b, err := exec.Command("gsettings", c...).CombinedOutput(); err != nil {
@@ -261,6 +261,12 @@ func setHotkey(bin string) error {
 		}
 	}
 	return nil
+}
+
+// variant writes a string the way gsettings reads it. A bare string only works
+// as long as it doesn't begin with a quote.
+func variant(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -297,4 +303,34 @@ func setLauncher(bin string) error {
 
 func desktopFile(name, cmd string) string {
 	return "[Desktop Entry]\nType=Application\nName=" + name + "\nComment=Talk to the agents on your drives\nExec=" + cmd + "\nTerminal=false\n"
+}
+
+// inPath says whether grai lies where the shell looks. If not, setup offers to
+// install it, because a hotkey needs an address that stays.
+func inPath(bin string) bool {
+	for _, d := range filepath.SplitList(os.Getenv("PATH")) {
+		if d == filepath.Dir(bin) {
+			return true
+		}
+	}
+	return false
+}
+
+func install(bin string) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	to := filepath.Join(home, ".local/bin/grai")
+	b, err := os.ReadFile(bin)
+	if err != nil {
+		return "", err
+	}
+	if err := mkdir(filepath.Dir(to)); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(to+".new", b, 0o755); err != nil {
+		return "", err
+	}
+	return to, os.Rename(to+".new", to)
 }

@@ -36,6 +36,7 @@ Every agent has one home, this computer or a drive. Managing them is copying fol
 
 ```
 grai agents                           # who is where
+grai edit maxfield                    # who he is and how he should behave
 grai move maxfield KALT1              # take him with you
 grai move maxfield computer           # bring him home
 grai copy maxfield KALT2 otto         # a second, separate agent
