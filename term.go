@@ -108,12 +108,12 @@ func listModels(v View) {
 		if m.Size > 0 {
 			size = human(m.Size)
 		}
-		from := map[string]string{"ollama": "from Ollama", "server": "on your server"}[m.Source]
+		from := map[string]string{"hf": "in the Hugging Face cache", "ollama": "in Ollama's store", "folder": "in grai's folder", "server": "on your server"}[m.Source]
 		mark := " "
 		if m.Name == v.Default {
 			mark = "*"
 		}
-		fmt.Printf("%s %-28s %9s  %s\n", mark, m.Name, size, from)
+		fmt.Printf("%s %-36s %9s  %s\n", mark, m.Name, size, from)
 	}
 	fmt.Println("To download, with grai get NAME:")
 	for _, s := range v.Suggest {
@@ -121,9 +121,9 @@ func listModels(v View) {
 		if s.Best {
 			best = ", suits this computer"
 		}
-		fmt.Printf("  %-28s %6.1f GB  %s%s\n", s.Name, s.GB, s.About, best)
+		fmt.Printf("  %-36s %6.1f GB  %s%s\n", s.Name, s.GB, s.About, best)
 	}
-	fmt.Println("  any GGUF repository on Hugging Face: grai get owner/repo")
+	fmt.Println("  or anything else: hf:owner/repo, ollama:name\nAgents need a model that can call tools, or they can't remember.")
 }
 
 func newAgent(c Client, args []string) error {

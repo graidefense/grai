@@ -46,6 +46,7 @@ type Engine struct {
 	url   string
 	key   string
 	ctx   int
+	tools bool
 	onCPU bool
 	seen  map[string]bool // agents whose text is in the engine's memory
 }
@@ -115,6 +116,14 @@ func (t *tail) reason() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	ls := strings.Split(strings.TrimSpace(string(t.b)), "\n")
+	for _, l := range ls { // the first complaint says why, the later ones only that
+		if _, why, ok := strings.Cut(l, "error loading model: "); ok {
+			if strings.Contains(why, "unknown model architecture") {
+				why += ". A newer engine may know it: grai engine"
+			}
+			return strings.TrimSpace(why)
+		}
+	}
 	for i := len(ls) - 1; i >= 0; i-- {
 		if l := strings.ToLower(ls[i]); strings.Contains(l, "error") || strings.Contains(l, "failed") {
 			return strings.TrimSpace(ls[i])
@@ -187,7 +196,7 @@ func (e *Engine) Use(ctx context.Context, m Model, cfg Config, agent string, loa
 		e.model, e.args, e.seen = m.path, args, map[string]bool{}
 	}
 	e.seen[agent] = true
-	return Backend{URL: e.url, Key: e.key, Model: m.Name, Ctx: e.ctx, Engine: true}, nil
+	return Backend{URL: e.url, Key: e.key, Model: m.Name, Ctx: e.ctx, Tools: e.tools, Engine: true}, nil
 }
 
 func (e *Engine) start(ctx context.Context, m Model, cfg Config, extra ...string) error {
@@ -239,6 +248,10 @@ func (e *Engine) start(ctx context.Context, m Model, cfg Config, extra ...string
 		D struct {
 			N int `json:"n_ctx"`
 		} `json:"default_generation_settings"`
+		Caps struct {
+			Tools bool `json:"supports_tools"`
+			Calls bool `json:"supports_tool_calls"`
+		} `json:"chat_template_caps"`
 	}
 	req, _ := http.NewRequest("GET", e.url+"/props", nil)
 	req.Header.Set("Authorization", "Bearer "+e.key)
@@ -248,6 +261,7 @@ func (e *Engine) start(ctx context.Context, m Model, cfg Config, extra ...string
 		if p.D.N > 0 {
 			e.ctx = p.D.N
 		}
+		e.tools = p.Caps.Tools && p.Caps.Calls
 	}
 	return nil
 }
@@ -257,16 +271,31 @@ type Backend struct {
 	URL, Key, Model string
 	Ctx             int
 	Engine          bool
+	Tools           bool // the model can call tools, so the agent can remember
 }
 
 type ChatMsg struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role    string     `json:"role"`
+	Content string     `json:"content"`
+	Calls   []ToolCall `json:"tool_calls,omitempty"`
+	CallID  string     `json:"tool_call_id,omitempty"`
+}
+
+type ToolCall struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	Func struct {
+		Name string `json:"name"`
+		Args string `json:"arguments"`
+	} `json:"function"`
 }
 
 // Chat streams an answer. think is called while the model reasons silently.
-func (b Backend) Chat(ctx context.Context, msgs []ChatMsg, thinking bool, delta func(string), think func()) (speed float64, err error) {
+func (b Backend) Chat(ctx context.Context, msgs []ChatMsg, thinking bool, delta func(string), think func()) (calls []ToolCall, speed float64, err error) {
 	body := map[string]any{"model": b.Model, "messages": msgs, "stream": true}
+	if b.Tools {
+		body["tools"] = tools
+	}
 	if b.Engine {
 		body["chat_template_kwargs"] = map[string]any{"enable_thinking": thinking}
 		body["cache_prompt"] = true
@@ -274,7 +303,7 @@ func (b Backend) Chat(ctx context.Context, msgs []ChatMsg, thinking bool, delta 
 	js, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(ctx, "POST", b.URL+"/v1/chat/completions", bytes.NewReader(js))
 	if err != nil {
-		return 0, err
+		return nil, 0, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if b.Key != "" {
@@ -283,7 +312,7 @@ func (b Backend) Chat(ctx context.Context, msgs []ChatMsg, thinking bool, delta 
 	// No header timeout: a large prompt on a slow computer takes a while.
 	res, err := (&http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment}}).Do(req)
 	if err != nil {
-		return 0, err
+		return nil, 0, err
 	}
 	defer res.Body.Close()
 	type apiErr struct {
@@ -293,9 +322,9 @@ func (b Backend) Chat(ctx context.Context, msgs []ChatMsg, thinking bool, delta 
 		raw, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
 		var e struct{ Error apiErr }
 		if json.Unmarshal(raw, &e) == nil && e.Error.Message != "" {
-			return 0, errors.New(e.Error.Message)
+			return nil, 0, errors.New(e.Error.Message)
 		}
-		return 0, fmt.Errorf("the model server answered %s", res.Status)
+		return nil, 0, fmt.Errorf("the model server answered %s", res.Status)
 	}
 	sc := bufio.NewScanner(res.Body)
 	sc.Buffer(nil, 4<<20)
@@ -307,13 +336,17 @@ func (b Backend) Chat(ctx context.Context, msgs []ChatMsg, thinking bool, delta 
 		}
 		data = strings.TrimSpace(data)
 		if data == "[DONE]" {
-			return speed, nil
+			return calls, speed, nil
 		}
 		var c struct {
 			Choices []struct {
 				Delta struct {
 					Content   string
 					Reasoning string `json:"reasoning_content"`
+					Calls     []struct {
+						Index int
+						ToolCall
+					} `json:"tool_calls"`
 				}
 				Finish string `json:"finish_reason"`
 			}
@@ -326,7 +359,7 @@ func (b Backend) Chat(ctx context.Context, msgs []ChatMsg, thinking bool, delta 
 			continue
 		}
 		if c.Error != nil {
-			return 0, errors.New(c.Error.Message)
+			return nil, 0, errors.New(c.Error.Message)
 		}
 		if c.Timings.Speed > 0 {
 			speed = c.Timings.Speed
@@ -338,16 +371,30 @@ func (b Backend) Chat(ctx context.Context, msgs []ChatMsg, thinking bool, delta 
 			if ch.Delta.Content != "" {
 				delta(ch.Delta.Content)
 			}
+			for _, p := range ch.Delta.Calls { // calls arrive in pieces too
+				if p.Index < 0 || p.Index > 32 {
+					continue
+				}
+				for len(calls) <= p.Index {
+					calls = append(calls, ToolCall{ID: fmt.Sprint("call", len(calls)), Type: "function"})
+				}
+				t := &calls[p.Index]
+				if p.ID != "" {
+					t.ID = p.ID
+				}
+				t.Func.Name += p.Func.Name
+				t.Func.Args += p.Func.Args
+			}
 			finished = finished || ch.Finish != ""
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return speed, err
+		return calls, speed, err
 	}
 	if !finished {
-		return speed, errors.New("the model stopped in the middle of its answer")
+		return calls, speed, errors.New("the model stopped in the middle of its answer")
 	}
-	return speed, nil
+	return calls, speed, nil
 }
 
 func remote(server string) bool {

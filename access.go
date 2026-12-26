@@ -73,7 +73,7 @@ func (a *App) sharedText(id string) string {
 	if len(others) == 0 {
 		return ""
 	}
-	s := "\n\nYou may read the memory of other agents, for example with <open>" + names[others[0].ID] + "/memory.txt</open>. You can't change it. These are there:"
+	s := "\n\nYou may read the memory of other agents, for example the file " + names[others[0].ID] + "/memory.txt with read_file. You can't change it. These are there:"
 	for i, x := range others {
 		if i == 20 {
 			break

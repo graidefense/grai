@@ -45,7 +45,9 @@ same name, write NAME@PLACE.
 
 Models
   grai models                   list them
-  grai get [MODEL]              download one: a name from the list, or owner/repo[:Q4_K_M]
+  grai get [NAME]               download one from the list
+  grai get hf:OWNER/REPO[:Q4_K_M]     from Hugging Face, into its shared cache
+  grai get ollama:NAME[:TAG]          from Ollama's library, into Ollama's store
   grai engine [KIND]            download or update the engine: vulkan, cuda, rocm or cpu
   grai stop                     stop the background process and free the memory
 `

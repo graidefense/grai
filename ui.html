@@ -363,13 +363,13 @@ function about(d) {
 
 function models() {
   sheet(s => {
-    const f = el("input", { placeholder: "owner/repo from Hugging Face" });
-    f.setAttribute("aria-label", "Hugging Face repository");
+    const f = el("input", { placeholder: "hf:owner/repo or ollama:name" });
+    f.setAttribute("aria-label", "Model source and name");
     const think = el("input", { type: "checkbox", checked: S.thinking, style: "width:auto;margin:0 8px 0 0", onchange: () => api("thinking", { yes: think.checked }) });
     s.append(el("h2", { textContent: "Models" }),
       el("p", { textContent: S.on_cpu ? "The graphics card couldn't be used, so the model runs on the processor." : S.gpus && S.gpus.length ? "Running on " + S.gpus.map(g => g.name).join(" and ") + "." : "Running on the processor. No graphics card was found." }),
       el("label", { style: "font-weight:400;margin-bottom:12px" }, think, "Let models think before they answer. Slower, sometimes better."),
-      ...offers(), el("div", { className: "offer", style: "display:block" }, el("label", {}, "Any other GGUF model", f)),
+      ...offers(), el("div", { className: "offer", style: "display:block" }, el("label", {}, "Any other model. Agents need one that can call tools, or they can't remember.", f)),
       el("div", { className: "row" }, btn("Download it", async () => { try { await api("get", { name: f.value.trim() }); s.close(); } catch (e) { failed(s, e); } }), btn("Close", () => s.close())));
   });
 }

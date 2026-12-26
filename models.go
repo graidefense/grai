@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -24,12 +25,15 @@ import (
 type Model struct {
 	Name   string `json:"name"`
 	Size   int64  `json:"size,omitempty"`
-	Source string `json:"source"` // grai, ollama or server
+	Source string `json:"source"` // hf, ollama, folder or server
 	path   string
 }
 
-// Suggestion is a model that grai can fetch by a short name. Any other GGUF
-// repository on Hugging Face works too: grai get owner/repo[:Q4_K_M]
+// Models are kept where their own tools keep them, so that nothing is stored
+// twice: hf: models in the Hugging Face cache, which llama.cpp and others use
+// too, and ollama: models in Ollama's store. A folder takes loose files.
+//
+// Suggestion is a model with a short name. All of these can call tools.
 type Suggestion struct {
 	Name  string  `json:"name"`
 	Repo  string  `json:"repo"`
@@ -77,44 +81,93 @@ func modelDir() string {
 
 var splitRe = regexp.MustCompile(`-(\d{5})-of-\d{5}$`)
 
-// localModels finds models in grai's folder and those Ollama already has.
+// hfCache follows the same rules as Hugging Face's own tools.
+func hfCache() string {
+	for _, v := range [][2]string{{"HF_HUB_CACHE", ""}, {"HUGGINGFACE_HUB_CACHE", ""}, {"HF_HOME", "hub"}, {"XDG_CACHE_HOME", "huggingface/hub"}} {
+		if d := os.Getenv(v[0]); d != "" {
+			return filepath.Join(d, v[1])
+		}
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".cache/huggingface/hub")
+}
+
+// ollamaDir is where this user's own Ollama keeps models.
+func ollamaDir() string {
+	if d := os.Getenv("OLLAMA_MODELS"); d != "" {
+		return d
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".ollama/models")
+}
+
+var quantRe = regexp.MustCompile(`(?i)[-._]((?:UD-)?(?:I?Q\d\w*|BF16|F16|F32))$`)
+
+// hfName is what a cached file is called: a short name if it has one.
+func hfName(repo, file string) string {
+	base := splitRe.ReplaceAllString(strings.TrimSuffix(path.Base(file), ".gguf"), "")
+	tag := base
+	if m := quantRe.FindStringSubmatch(base); m != nil {
+		tag = m[1]
+	}
+	for _, s := range catalog {
+		if s.Repo == repo && (s.Quant == "" || strings.EqualFold(s.Quant, tag)) {
+			return s.Name
+		}
+	}
+	return "hf:" + repo + ":" + tag
+}
+
+// localModels finds what is already on this computer.
 func localModels() []Model {
 	var out []Model
+	seen := map[string]bool{}
 	add := func(name, p, source string) {
-		if st, err := os.Stat(p); err == nil && isGGUF(p) {
+		if st, err := os.Stat(p); err == nil && !seen[name] && isGGUF(p) {
+			seen[name] = true
 			out = append(out, Model{name, st.Size(), source, p})
 		}
 	}
-	filepath.WalkDir(modelDir(), func(p string, e os.DirEntry, err error) error {
-		if err != nil || e.IsDir() || !strings.HasSuffix(p, ".gguf") {
-			return nil
-		}
+	// part says whether p is a model, or only a later part of one.
+	part := func(p string) bool {
 		name := strings.TrimSuffix(filepath.Base(p), ".gguf")
-		if m := splitRe.FindStringSubmatch(name); m != nil {
-			if m[1] != "00001" {
-				return nil
-			}
-			name = filepath.Base(filepath.Dir(p)) // models/<name>/<parts>
+		m := splitRe.FindStringSubmatch(name)
+		return !strings.HasSuffix(p, ".gguf") || m != nil && m[1] != "00001" || extraFile.MatchString(name)
+	}
+	repos, _ := os.ReadDir(hfCache())
+	for _, r := range repos {
+		repo, ok := strings.CutPrefix(r.Name(), "models--")
+		if !ok {
+			continue
 		}
-		if !extraFile.MatchString(name) {
-			add(name, p, "grai")
+		repo = strings.Replace(repo, "--", "/", 1)
+		base := filepath.Join(hfCache(), r.Name())
+		var dirs []string
+		if b, err := os.ReadFile(filepath.Join(base, "refs/main")); err == nil { // the current version first
+			dirs = append(dirs, filepath.Join(base, "snapshots", filepath.Base(strings.TrimSpace(string(b)))))
+		}
+		for _, d := range append(dirs, filepath.Join(base, "snapshots")) {
+			filepath.WalkDir(d, func(p string, e os.DirEntry, err error) error {
+				if err == nil && !e.IsDir() && !part(p) {
+					add(hfName(repo, p), p, "hf")
+				}
+				return nil
+			})
+		}
+	}
+	filepath.WalkDir(modelDir(), func(p string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() && !part(p) {
+			add(splitRe.ReplaceAllString(strings.TrimSuffix(filepath.Base(p), ".gguf"), ""), p, "folder")
 		}
 		return nil
 	})
-	home, _ := os.UserHomeDir()
-	for _, base := range []string{os.Getenv("OLLAMA_MODELS"), filepath.Join(home, ".ollama/models"), "/usr/share/ollama/.ollama/models", "/var/lib/ollama/models"} {
-		if base == "" {
-			continue
-		}
+	for _, base := range []string{ollamaDir(), "/usr/share/ollama/.ollama/models", "/var/lib/ollama/models"} {
 		man := filepath.Join(base, "manifests")
-		found := false
 		filepath.WalkDir(man, func(p string, e os.DirEntry, err error) error {
 			if err != nil || e.IsDir() {
 				return nil
 			}
-			var m struct {
-				Layers []struct{ MediaType, Digest string }
-			}
+			var m ollamaManifest
 			if loadJSON(p, &m) != nil {
 				return nil
 			}
@@ -122,16 +175,12 @@ func localModels() []Model {
 			name := strings.TrimPrefix(strings.TrimPrefix(filepath.ToSlash(rel), "registry.ollama.ai/"), "library/")
 			name = path.Dir(name) + ":" + path.Base(name)
 			for _, l := range m.Layers {
-				if l.MediaType == "application/vnd.ollama.image.model" && !strings.Contains(name, "embed") {
-					add(name, filepath.Join(base, "blobs", strings.ReplaceAll(filepath.Base(l.Digest), ":", "-")), "ollama")
-					found = true
+				if l.MediaType == ggufLayer && !strings.Contains(name, "embed") {
+					add("ollama:"+name, filepath.Join(base, "blobs", strings.ReplaceAll(filepath.Base(l.Digest), ":", "-")), "ollama")
 				}
 			}
 			return nil
 		})
-		if found {
-			break
-		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -148,11 +197,16 @@ func isGGUF(p string) bool {
 	return err == nil && string(b[:]) == "GGUF"
 }
 
+// findModel looks for the exact name first. Without a prefix, "gemma3:12b"
+// also finds "ollama:gemma3:12b", so preferences work across computers.
 func findModel(ms []Model, name string) (Model, bool) {
 	norm := func(s string) string { return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(s)), ":latest") }
-	for _, m := range ms {
-		if norm(m.Name) == norm(name) {
-			return m, true
+	bare := func(s string) string { return strings.TrimPrefix(strings.TrimPrefix(norm(s), "ollama:"), "hf:") }
+	for _, same := range []func(string) string{norm, bare} {
+		for _, m := range ms {
+			if name != "" && same(m.Name) == same(name) {
+				return m, true
+			}
 		}
 	}
 	return Model{}, false
@@ -211,54 +265,216 @@ func pickFiles(all []hfFile, quant string) ([]hfFile, error) {
 }
 
 // getModel downloads a model and checks it against the published SHA-256.
+// It takes a short name, hf:owner/repo[:QUANT] or ollama:name[:tag].
 func getModel(ctx context.Context, spec string, progress func(done, total int64)) (string, error) {
-	repo, quant, name := spec, "", ""
+	spec = strings.TrimSpace(spec)
+	if name, ok := strings.CutPrefix(spec, "ollama:"); ok {
+		return getOllama(ctx, name, progress)
+	}
+	repo, quant := "", ""
 	for _, s := range catalog {
 		if strings.EqualFold(s.Name, spec) {
-			repo, quant, name = s.Repo, s.Quant, s.Name
+			repo, quant = s.Repo, s.Quant
 		}
 	}
-	if name == "" {
-		repo = strings.TrimPrefix(strings.TrimPrefix(repo, "https://huggingface.co/"), "hf.co/")
+	if repo == "" {
+		repo = spec
+		for _, p := range []string{"https://huggingface.co/", "hf.co/", "hf:"} {
+			repo = strings.TrimPrefix(repo, p)
+		}
 		repo, quant, _ = strings.Cut(repo, ":")
 	}
 	if !repoRe.MatchString(repo) {
-		return "", fmt.Errorf("%q is not a model grai knows. Use a name from `grai models`, or owner/repo from Hugging Face", spec)
+		return "", fmt.Errorf("%q isn't one of the suggested models. Say where it comes from: hf:owner/repo or ollama:%s", spec, spec)
+	}
+	var rev struct{ SHA string }
+	if err := getJSON(ctx, hfBase()+"/api/models/"+repo+"/revision/main", &rev); err != nil {
+		return "", err
+	}
+	if !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(rev.SHA) {
+		return "", errors.New("the repository gave no version")
 	}
 	var tree []hfFile
-	if err := getJSON(ctx, hfBase()+"/api/models/"+repo+"/tree/main?recursive=true", &tree); err != nil {
+	if err := getJSON(ctx, hfBase()+"/api/models/"+repo+"/tree/"+rev.SHA+"?recursive=true", &tree); err != nil {
 		return "", err
 	}
 	files, err := pickFiles(tree, quant)
 	if err != nil {
 		return "", err
 	}
-	dest := modelDir()
-	if name == "" {
-		name = strings.ToLower(splitRe.ReplaceAllString(strings.TrimSuffix(path.Base(files[0].Path), ".gguf"), ""))
+	base := filepath.Join(hfCache(), "models--"+strings.ReplaceAll(repo, "/", "--"))
+	snap := filepath.Join(base, "snapshots", rev.SHA)
+	for _, d := range []string{filepath.Join(base, "blobs"), filepath.Join(base, "refs"), snap} {
+		if err := mkdir(d); err != nil {
+			return "", err
+		}
 	}
 	var total, done int64
 	for _, f := range files {
 		total += f.Size
+		if !hexRe.MatchString(f.LFS.OID) || !filepath.IsLocal(f.Path) {
+			return "", errors.New("the repository lists no checksum for this file")
+		}
 	}
-	if err := room(dest, total); err != nil {
+	if err := room(base, total); err != nil {
 		return "", err
 	}
 	for _, f := range files {
-		out := filepath.Join(dest, name+".gguf")
-		if len(files) > 1 {
-			out = filepath.Join(dest, name, path.Base(f.Path))
-		}
-		if len(f.LFS.OID) != 64 {
-			return "", errors.New("the repository lists no checksum for this file")
-		}
-		u := hfBase() + "/" + repo + "/resolve/main/" + (&url.URL{Path: f.Path}).EscapedPath()
-		if err := download(ctx, u, out, f.LFS.OID, func(n int64) { progress(done+n, total) }); err != nil {
+		blob, link := filepath.Join(base, "blobs", f.LFS.OID), filepath.Join(snap, f.Path)
+		u := hfBase() + "/" + repo + "/resolve/" + rev.SHA + "/" + (&url.URL{Path: f.Path}).EscapedPath()
+		if err := download(ctx, u, blob, f.LFS.OID, func(n int64) { progress(done+n, total) }); err != nil {
 			return "", err
+		}
+		mkdir(filepath.Dir(link))
+		if !exists(link) {
+			rel, _ := filepath.Rel(filepath.Dir(link), blob)
+			os.Remove(link)
+			if err := os.Symlink(rel, link); err != nil {
+				return "", err
+			}
 		}
 		done += f.Size
 	}
-	return name, nil
+	if err := os.WriteFile(filepath.Join(base, "refs/main"), []byte(rev.SHA), 0o644); err != nil {
+		return "", err
+	}
+	return hfName(repo, files[0].Path), nil
+}
+
+var hexRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+const ggufLayer = "application/vnd.ollama.image.model"
+
+type ollamaLayer struct {
+	MediaType, Digest string
+	Size              int64
+}
+
+type ollamaManifest struct {
+	Config ollamaLayer
+	Layers []ollamaLayer
+}
+
+var (
+	ollamaRegistry = "https://registry.ollama.ai"
+	ollamaLocal    = "http://127.0.0.1:11434"
+	ollamaName     = regexp.MustCompile(`^(?:([\w-]+)/)?([\w][\w.-]*?)(?::([\w][\w.-]*))?$`)
+)
+
+// getOllama puts a model into Ollama's store. If Ollama is running, it does
+// the work itself. If not, grai writes the same files, complete, so that
+// Ollama finds the model there later.
+func getOllama(ctx context.Context, name string, progress func(done, total int64)) (string, error) {
+	m := ollamaName.FindStringSubmatch(name)
+	if m == nil {
+		return "", fmt.Errorf("%q is not a name from Ollama's library, such as ollama:gemma4:e4b", name)
+	}
+	ns, model, tag := m[1], m[2], m[3]
+	full := "ollama:" + name
+	if tag == "" {
+		tag = "latest"
+		full += ":latest"
+	}
+	if ok, err := askOllama(ctx, name, progress); err != nil {
+		return "", err
+	} else if ok {
+		if _, found := findModel(localModels(), full); !found {
+			return "", errors.New("Ollama has the model now, but grai can't read Ollama's folder. This may help, after logging in again: sudo usermod -aG ollama $USER")
+		}
+		return full, nil
+	}
+	if ns == "" {
+		ns = "library"
+	}
+	at := ollamaRegistry + "/v2/" + ns + "/" + model
+	res, err := fetch(ctx, at+"/manifests/"+tag, 0)
+	if err != nil {
+		return "", err
+	}
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	res.Body.Close()
+	var man ollamaManifest
+	if err != nil || json.Unmarshal(raw, &man) != nil {
+		return "", errors.New("Ollama's library sent something unexpected")
+	}
+	var total, done int64
+	usable := false
+	all := append(man.Layers, man.Config)
+	for _, l := range all {
+		total += l.Size
+		usable = usable || l.MediaType == ggufLayer
+		if sum, ok := strings.CutPrefix(l.Digest, "sha256:"); !ok || !hexRe.MatchString(sum) {
+			return "", errors.New("Ollama's library lists no checksum for this model")
+		}
+	}
+	if !usable {
+		return "", errors.New("this model has no GGUF file, so llama.cpp can't run it. It may be on Hugging Face: hf:owner/repo")
+	}
+	blobs := filepath.Join(ollamaDir(), "blobs")
+	if err := mkdir(blobs); err != nil {
+		return "", err
+	}
+	if err := room(blobs, total); err != nil {
+		return "", err
+	}
+	for _, l := range all {
+		sum := strings.TrimPrefix(l.Digest, "sha256:")
+		if err := download(ctx, at+"/blobs/"+l.Digest, filepath.Join(blobs, "sha256-"+sum), sum, func(n int64) { progress(done+n, total) }); err != nil {
+			return "", err
+		}
+		done += l.Size
+	}
+	dir := filepath.Join(ollamaDir(), "manifests/registry.ollama.ai", ns, model)
+	if err := mkdir(dir); err != nil {
+		return "", err
+	}
+	return full, os.WriteFile(filepath.Join(dir, tag), raw, 0o644)
+}
+
+// askOllama lets a running Ollama do the download. It reports false if there
+// is none.
+func askOllama(ctx context.Context, name string, progress func(done, total int64)) (bool, error) {
+	ping, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	res, err := fetch(ping, ollamaLocal+"/api/tags", 0)
+	if err != nil {
+		return false, nil
+	}
+	res.Body.Close()
+	body, _ := json.Marshal(map[string]any{"model": name})
+	req, err := http.NewRequestWithContext(ctx, "POST", ollamaLocal+"/api/pull", bytes.NewReader(body))
+	if err != nil {
+		return true, err
+	}
+	res, err = client.Do(req)
+	if err != nil {
+		return true, err
+	}
+	defer res.Body.Close()
+	sizes, dones := map[string]int64{}, map[string]int64{}
+	for d := json.NewDecoder(res.Body); ; {
+		var l struct {
+			Status, Digest, Error string
+			Total, Completed      int64
+		}
+		if err := d.Decode(&l); err != nil {
+			return true, errors.New("Ollama stopped before the download was complete")
+		}
+		if l.Error != "" {
+			return true, errors.New("Ollama: " + l.Error)
+		}
+		if l.Status == "success" {
+			return true, nil
+		}
+		if l.Total > 0 {
+			sizes[l.Digest], dones[l.Digest] = l.Total, l.Completed
+			var t, n int64
+			for k := range sizes {
+				t, n = t+sizes[k], n+dones[k]
+			}
+			progress(n, t)
+		}
+	}
 }
 
 func room(dir string, need int64) error {

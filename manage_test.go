@@ -39,7 +39,7 @@ func TestAccessRules(t *testing.T) {
 			if strings.HasPrefix(u, "[") {
 				return "ok"
 			}
-			return "<open>" + path + "</open>"
+			return `{{read_file {"file":"` + path + `"}}}`
 		}
 		if err := a.Turn(context.Background(), id[reader], "look", ""); err != nil {
 			t.Fatal(err)
@@ -76,7 +76,9 @@ func TestAccessRules(t *testing.T) {
 		t.Fatal("the exception to everyone doesn't work")
 	}
 	// Reading never means writing.
-	m.reply = func(_, _ string) string { return `<write file="alan/memory.txt">x</write><done>alan/x</done>ok` }
+	m.reply = func(_, _ string) string {
+		return `{{write_file {"file":"alan/memory.txt","text":"x"}}}{{clear_message {"file":"alan/x"}}}ok`
+	}
 	a.Turn(context.Background(), id["carl"], "x", "")
 	if s := read(t, dirs["alan"], "mem/memory.txt"); s != "- secret of alan\n" {
 		t.Fatal(s)
