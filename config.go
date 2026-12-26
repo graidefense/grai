@@ -14,6 +14,7 @@ type Config struct {
 	Folders    []string `json:"folders,omitempty"`     // folders to treat like a drive
 	Model      string   `json:"model,omitempty"`       // used when an agent has no preference
 	Context    int      `json:"context,omitempty"`     // tokens the model reads at once
+	HistoryKB  int      `json:"history_kb,omitempty"`  // history limit for new agents
 	Thinking   bool     `json:"thinking,omitempty"`    // let models think before they answer
 	Quiet      bool     `json:"quiet,omitempty"`       // don't open the window on plug-in
 	EngineArgs []string `json:"engine_args,omitempty"` // extra options for llama-server

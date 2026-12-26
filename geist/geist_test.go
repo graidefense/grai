@@ -102,14 +102,14 @@ func TestPrefs(t *testing.T) {
 
 func TestNewAndLimits(t *testing.T) {
 	d := drive(t)
-	a, err := d.New("Maxfield", "", "m")
+	a, err := d.New("Maxfield", "", "m", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if a.Title() != "Maxfield" || a.Name != "maxfield" || len(d.Agents()) != 1 {
 		t.Fatal(a)
 	}
-	if _, err := d.New("maxfield", "", ""); err == nil {
+	if _, err := d.New("maxfield", "", "", 0); err == nil {
 		t.Fatal("overwrote an agent")
 	}
 	for _, n := range []string{"../cfg/system.txt", "a/b", "", ".hidden", "a:b", "x\x00"} {
@@ -134,7 +134,7 @@ func TestNewAndLimits(t *testing.T) {
 // A stranger's drive must not be able to show the model files from the computer.
 func TestLinksStayOut(t *testing.T) {
 	d := drive(t)
-	a, _ := d.New("eve", "", "")
+	a, _ := d.New("eve", "", "", 0)
 	secret := filepath.Join(t.TempDir(), "secret")
 	os.WriteFile(secret, []byte("secret"), 0o600)
 	dir := filepath.Join(d.Path, "agents/eve")
@@ -177,7 +177,7 @@ func TestExample(t *testing.T) {
 
 func TestPrepend(t *testing.T) {
 	d, e := drive(t), drive(t)
-	a, _ := d.New("maxfield", "", "")
+	a, _ := d.New("maxfield", "", "", 0)
 	if p := a.Prepended(); len(p) != 1 || p[0].Text != strings.TrimSpace(HowTo) {
 		t.Fatal(p)
 	}
@@ -206,7 +206,7 @@ func TestLinksInsideTheDrive(t *testing.T) {
 	os.WriteFile(filepath.Join(d.Path, "photos/private.txt"), []byte("private"), 0o600)
 	for _, link := range []string{"mem", "inbox", "cfg", "."} {
 		d.root.RemoveAll("agents/eve")
-		a, err := d.New("eve", "", "")
+		a, err := d.New("eve", "", "", 0)
 		if err != nil {
 			t.Fatal(err)
 		}

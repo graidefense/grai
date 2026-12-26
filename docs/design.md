@@ -75,6 +75,7 @@ These may be useful for a later draft of [geist.md](../geist.md).
 | `name` | How you appear in the conversation. Default: your user name |
 | `model` | Model for agents without a preference |
 | `context` | Tokens read at once. Default: 16384 |
+| `history_kb` | History limit written into a new agent's `history.txt`, 1 to 1024. Default: 32. Existing agents keep theirs, because the limit in the file is the same for every computer |
 | `thinking` | Let models think before they answer |
 | `quiet` | Don't open the window when a drive is plugged in |
 | `engine_args` | More options for llama-server, for example `["-ngl", "20"]` |

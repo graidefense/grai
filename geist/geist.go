@@ -348,9 +348,13 @@ func SafeName(s string) string {
 	return strings.Trim(b.String(), " .")
 }
 
-// New creates an agent with everything switched on. The owner can delete
+// New creates an agent with everything switched on. historyKB is the limit
+// written into history.txt; 0 means the usual 32 KB. The owner can delete
 // history.txt or any other optional file to switch that part off.
-func (d *Drive) New(name, instructions, model string) (*Agent, error) {
+func (d *Drive) New(name, instructions, model string, historyKB int) (*Agent, error) {
+	if historyKB < 1 || historyKB > MaxFile>>10 {
+		historyKB = defaultMax >> 10
+	}
 	name = SafeName(strings.ToLower(name))
 	if name == "" || len(name) > 60 {
 		return nil, ErrName
@@ -372,7 +376,7 @@ func (d *Drive) New(name, instructions, model string) (*Agent, error) {
 	for _, f := range [][3]string{
 		{"mem", "memory.txt", ""},
 		{"cfg", "prefs.txt", prefs},
-		{".", "history.txt", "# max 32 KB\n"},
+		{".", "history.txt", History{Max: historyKB << 10}.String()},
 		{"cfg", "system.txt", strings.TrimSpace(instructions) + "\n"}, // last: it makes the agent exist
 	} {
 		if err := a.write(f[0], f[1], f[2]); err != nil {

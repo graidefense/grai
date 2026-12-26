@@ -1336,6 +1336,7 @@ func (a *App) create(driveID, name, instructions string) (string, error) {
 		}
 	}
 	model, _ := a.chooseModel(nil)
+	historyKB := a.cfg.HistoryKB
 	a.mu.Unlock()
 	if !ok {
 		return "", errGone
@@ -1345,7 +1346,7 @@ func (a *App) create(driveID, name, instructions string) (string, error) {
 		return "", err
 	}
 	defer g.Close()
-	ag, err := g.New(name, instructions, model)
+	ag, err := g.New(name, instructions, model, historyKB)
 	if err != nil {
 		return "", err
 	}

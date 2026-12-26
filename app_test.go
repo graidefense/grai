@@ -190,7 +190,7 @@ func makeAgent(t *testing.T, dir, name, sys, prefs string) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	g, err := d.New(name, sys, "")
+	g, err := d.New(name, sys, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -496,6 +496,19 @@ func TestHistoryIsReviewedAndTrimmed(t *testing.T) {
 	}
 	if ls, _ := a.messages(id); len(ls) != 2 {
 		t.Fatal(ls)
+	}
+}
+
+func TestHistoryLimitForNewAgents(t *testing.T) {
+	a := setupApp(t, &model{})
+	for kb, want := range map[int]string{0: "# max 32 KB\n", 64: "# max 64 KB\n", 5000: "# max 32 KB\n"} {
+		a.cfg.HistoryKB = kb
+		if _, err := a.create("", fmt.Sprint("a", kb), ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := read(t, hereDir(), "agents", fmt.Sprint("a", kb), "history.txt"); got != want {
+			t.Errorf("%d: %q", kb, got)
+		}
 	}
 }
 
