@@ -122,6 +122,9 @@ func manage(c Client, cmd string, args []string) error {
 	case "restore":
 		who, where := cutWord(args, "to")
 		name, when, _ := strings.Cut(who, " ")
+		if a, err := v.find(name); where == "" && err == nil { // to where it lives now
+			where = v.drive(a.Drive).Label
+		}
 		d, err := v.place(where)
 		if err != nil {
 			return err
@@ -156,6 +159,9 @@ func manage(c Client, cmd string, args []string) error {
 			}
 			if cmd == "allow" {
 				fmt.Println(a.Title + " is allowed on this computer.")
+				if a.Status == "changed" {
+					fmt.Println("Its instructions had changed, so any access to other agents' memory has ended. See: grai access")
+				}
 			} else {
 				fmt.Println(a.Title + " is no longer allowed on this computer.")
 			}

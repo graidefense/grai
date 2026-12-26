@@ -52,7 +52,11 @@ func (a *App) sorted() []*AgentInfo {
 func (a *App) handle(in *AgentInfo) string {
 	for _, x := range a.agents {
 		if x.ID != in.ID && strings.EqualFold(x.Name, in.Name) {
-			return in.Name + "@" + strings.ReplaceAll(a.drives[in.Drive].Label, "/", "-")
+			d := a.drives[in.Drive]
+			if d.Label == "This computer" {
+				return in.Name + "@computer"
+			}
+			return in.Name + "@" + strings.ReplaceAll(d.Label, "/", "-")
 		}
 	}
 	return in.Name

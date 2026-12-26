@@ -2,7 +2,7 @@
 
 A plain-text layout for keeping an AI agent on a drive you own
 
-Proposal, draft 1, 26 December 2026
+Proposal, draft 2, 26 December 2026
 
 ## Summary
 
@@ -64,7 +64,7 @@ You can read and change everything. All files are UTF-8 text. An app ignores fil
 - `system.txt` is always read. Keep it short, because small computers can only give a model a small amount of text at once.
 - `chat.txt` is added when you talk to the agent.
 - `task.txt` is added when the agent runs on a schedule. More task files can have other names.
-- `prefs.txt` holds preferences that make it easier to move to another computer.
+- `prefs.txt` holds preferences that make it easier to move to another computer, and what the agent would like to be allowed.
 
 No app or agent changes anything in `cfg/` without your approval.
 
@@ -77,13 +77,26 @@ model: gemma3:4b
 
 # Monday to Saturday at 08:07
 schedule: 7 8 * * 1-6  task.txt
+
+# Would like to read this agent's memory
+read: alan
 ```
 
 The schedule uses the five time fields of cron, followed by the name of a file in `cfg/`. Times are the computer’s local time. An app skips lines it doesn’t understand and leaves them in place.
 
+A `read` line names one agent, or `everyone`. It is a wish, not a permission: see “Agents reading each other” below.
+
 ### mem: what the agent remembers
 
 `memory.txt` is always read. We don’t define its contents, because its reader is a language model and ordinary sentences are enough. The agent may keep other files beside it and say so in `memory.txt`: “Notes about the garden are in garden.txt.” When `memory.txt` gets long, the app asks the agent to tidy it.
+
+An app may keep single facts as lines with a name and a value, so that a new value replaces the old one:
+
+```
+- favourite colour: green (2026-12-26)
+```
+
+That gives the agent a small database that is still a text file. Other lines are just as valid, and an app leaves them alone.
 
 ### inbox: messages for the agent
 
@@ -100,6 +113,28 @@ Because a message is only a text file, you can leave one from any computer, even
 ```
 
 The first line sets the size limit, so every app keeps to the same one. Further lines of the same message are indented. When the file is full, the app removes the oldest whole messages until it is about half full. Before that, the agent gets to look at them and move what matters to `mem/`.
+
+## One home
+
+An agent lives in one place: a folder on a computer, or a drive. The layout is the same in both, so moving an agent means copying its folder and then deleting the original.
+
+- **Move.** The agent has a new home. What the owner decided about it on this computer goes with it.
+- **Copy.** There are now two agents. They share a past, but what one learns the other doesn’t know.
+- **Backup.** A copy that no app loads. It lies outside `agents/`, in `backups/`, in a folder named after the date, and has the same layout inside: `backups/2026-12-26-1052/agents/maxfield/`.
+
+An app doesn’t keep two homes in step by itself. If an agent were alive in both, each would learn different things.
+
+## Agents reading each other
+
+By default an agent reads only its own `mem/`. The owner can let one agent read the memory of another, or of everyone: “Alan can read everyone’s memory, Carl can only read Alan’s.”
+
+- **Only reading, and only `mem/`.** Instructions, conversations and inboxes stay private, and no agent changes another’s files.
+- **Each computer decides.** The rules are kept on the computer, not on the drive, because a drive can’t vouch for itself. A `read` line in `prefs.txt` lets an agent ask for access on a new computer.
+- **New instructions, new decision.** If an agent’s instructions were changed elsewhere, its access ends until the owner grants it again.
+- **Reading passes things on.** If Carl reads Alan, and Alan reads everyone, Carl can learn whatever Alan writes down about the others. An app tells the owner when a rule opens such a way.
+- **What was read can’t be unread.** Taking access back stops further reading. It doesn’t remove what the agent has already noted.
+
+The app enforces these rules. They hold between agents, not against a person: whoever holds a drive can read all of it.
 
 ## What it looks like in an app
 
@@ -153,7 +188,7 @@ There is early evidence that memory carries over between models. In a [2026 pilo
 - **The model still matters.** A weaker model follows the same instructions less faithfully. The files carry who the agent is, not how capable it is.
 - **Small computers read little at once.** Ollama, for example, [defaults to about 4,000 tokens](https://github.com/ollama/ollama/blob/main/docs/context-length.mdx), or roughly 3,000 words, on computers with less than 24 GB of graphics memory. That includes the conversation.
 - **Encryption.** Should the layout define a standard way to lock an agent, and can that be done without making it unreadable in 50 years?
-- **Two computers at once.** A drive is only in one place, but a synchronised folder isn’t. The layout doesn’t say yet what happens when two copies change.
+- **Two computers at once.** An agent has one home, but a synchronised folder is in several places. The layout doesn’t say yet what happens when two copies change.
 - **Pictures and sound.** The layout is text only. Agents may one day need to remember more than words.
 
 ## The demo
@@ -167,7 +202,7 @@ A small chat app accompanies this proposal. It is deliberately plain, because it
 
 ## Adopting the layout
 
-An app can start small. Reading `system.txt` and `memory.txt` from a folder, with the owner’s permission, is already useful. Saving memories comes next, then history, the inbox and scheduled tasks.
+An app can start small. Reading `system.txt` and `memory.txt` from a folder, with the owner’s permission, is already useful. Saving memories comes next, then history, the inbox, scheduled tasks and access between agents.
 
 The geist layout is in the public domain. Use it, change it and build it into your own product, with or without credit. If something in it is wrong or missing, we’d like to know.
 

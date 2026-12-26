@@ -30,6 +30,10 @@ Use a hub with its own power supply if drives drop out.
 
 Kaltstahl has a solder jumper that makes the memory read-only. grai then talks to the agent as usual, says that nothing is being saved, and changes nothing. That suits an agent that should always start the same way.
 
+## If a drive is lost
+
+An agent that lives on a drive is only there. `grai backup NAME` puts a dated copy on this computer, or `grai backup NAME to KALT2` on another drive. `grai restore NAME` brings it back.
+
 ## Removing a drive
 
 Everything is on the drive when the answer is finished, so you can pull it out. If you prefer to eject it first, you can: grai doesn't hold the drive open.

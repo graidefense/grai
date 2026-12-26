@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-var version = "0.1.0"
+var version = "0.2.0"
 
 const usage = `grai: talk to your agents
 
@@ -29,7 +29,7 @@ Agents. Each has one home: this computer or a drive.
   grai copy NAME to PLACE [as NEWNAME]
   grai backup NAME [to PLACE]   save a dated copy, on this computer unless you say where
   grai backups                  list the backups
-  grai restore NAME [DATE] [to PLACE]
+  grai restore NAME [DATE] [to PLACE]   where it lives now, unless you say where
   grai remove NAME              delete one
   grai folder PATH              use a folder like a drive
 

@@ -13,20 +13,35 @@ window ───┘   127.0.0.1 only        └─ llama-server (separate progra
 | `geist/` | The layout: reading, safe writing, history, preferences, schedules |
 | `drives.go` | Finds drives and tells them apart |
 | `app.go` | Permission, conversation, memory, tasks |
-| `actions.go` | What the agent is told, and how its requests are read |
-| `engine.go`, `models.go` | llama.cpp, downloads, Ollama's models |
+| `actions.go` | The agent's tools and what it is told about them |
+| `access.go` | Who may read whose memory |
+| `manage.go`, `commands.go` | Moving, copying, backups, and their commands |
+| `engine.go`, `models.go` | llama.cpp, downloads, the Hugging Face and Ollama caches |
 | `server.go`, `ui.html`, `desktop.go` | The window |
 | `term.go`, `client.go`, `main.go` | The terminal |
 
 ## How an agent acts
 
-The agent writes plain-text tags in its answer, such as `<remember>Anna is allergic to nuts.</remember>`. grai carries them out and hides them. Tool-calling formats differ from model to model; text works with all of them, which matters when the model can change in the middle of a conversation.
+The agent has six tools: `remember`, `forget`, `read_file`, `write_file`, `clear_message` and `send_message`. They use the model's native tool calling, so it needs a model that has it. grai asks llama-server whether the model's template does.
+
+`remember` takes a name and a value and writes one line, `- favourite colour: green (2026-12-26)`. Using the name again replaces the line. So memory works like a small key-value database, but it is a text file that any person, model or editor can read, and it fits on a 256 KB drive. Lines in any other form are left alone.
 
 An agent can change only its own `mem/` and remove messages from its own inbox. It can't run programs, use the network or touch `cfg/`. A message to another agent waits for your approval.
 
+## Access between agents
+
+The rules are in `~/.local/state/grai/state.json`, and one function, `mayRead`, decides. It asks three things: does a rule cover it, is the reader allowed on this computer, and is the other agent allowed too. The model is told only about the agents it may read, but the check doesn't depend on the model behaving: a request without permission gets the same answer as a file that doesn't exist.
+
+- "Everyone" means every agent you have let in on this computer, now or later. `grai deny` makes exceptions.
+- A move keeps an agent's access. A copy starts without any, because it is a new agent.
+- If an agent's instructions were changed elsewhere, its access is dropped when you let it in again.
+- When the drive of an agent that was read is unplugged, the engine is stopped as well, because it has seen that memory.
+
+These rules hold inside grai. They don't stop a person with the drive, or another program that reads it.
+
 ## Decisions the proposal leaves open
 
-These may be useful for the next draft of [geist.md](../geist.md).
+These may be useful for a later draft of [geist.md](../geist.md).
 
 - **What permission covers.** It belongs to the exact text of `system.txt` and `chat.txt`. If they change anywhere but in grai on this computer, grai asks again. Permission for tasks also covers the schedule and the task files.
 - **Same name twice.** Two drives can both hold a Maxfield. They are separate agents. If one is sent a message, you choose which.
@@ -41,7 +56,7 @@ These may be useful for the next draft of [geist.md](../geist.md).
 - **Strangers' drives.** All access goes through Go's `os.Root`, so a link on the drive can't reach other files on the computer. Only ordinary files up to 1 MB are read.
 - **Pulling the drive out.** A file is written completely and synced, then renamed, then the folder is synced. FAT has no journal, so the rename itself is a very short moment of risk.
 - **Unplugging.** The agent, its conversation and its undo steps are dropped, and llama-server is stopped if it had read them. Freed memory is returned to the system, though fragments can survive until it is reused. Text already printed in a terminal stays there.
-- **Records on this computer.** `~/.local/state/grai/state.json` holds agents' names, fingerprints of what you allowed, chosen models, task times and a count of writes. It holds no instructions, memories or messages.
+- **Records on this computer.** `~/.local/state/grai/state.json` holds agents' names, fingerprints of what you allowed, access rules, chosen models, task times and a count of writes. It holds no instructions, memories or messages.
 - **The window.** It is a page on 127.0.0.1, shown by an installed browser with a profile of its own and no access to any other address. Other programs and websites can't use it without a token that is only in a file you can read. If only Firefox is installed, it opens in an ordinary tab.
 - **Passwords.** grai refuses to remember text that looks like a password or key. That is a net with holes: if you type one, it is in `history.txt`.
 - **Poisoned messages.** A model can be fooled by text in its inbox. The damage is limited to its own memory, every change is shown, and each can be undone.

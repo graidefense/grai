@@ -1,8 +1,8 @@
 # grai
 
-Plug in a drive and your AI agent is there. Unplug it and the agent leaves with you.
+Your AI agents, in plain text files that you own. Keep one on your computer, or move it to a drive and take it with you: plug it in and the agent is there, unplug it and the agent leaves with you.
 
-grai is a small chat program for Linux. It runs open models on your own computer, on the graphics card if there is one. What makes an agent *yours* (its instructions, its memory, your conversation) stays in plain text files on a drive you own. You can change the model, the computer or the app, and carry on with the same agent.
+grai is a small chat program for Linux. It runs open models on your own computer, on the graphics card if there is one. What makes an agent *yours* (its instructions, its memory, your conversation) stays in plain text files on your computer or on a drive you own. You can change the model, the computer or the app, and carry on with the same agent.
 
 This repository holds two things:
 
@@ -11,14 +11,14 @@ This repository holds two things:
 
 ## Try it
 
-You need Linux and [Go](https://go.dev/dl/) 1.25 or later. You don't need a special drive: a USB stick or a folder works too.
+You need Linux and [Go](https://go.dev/dl/) 1.25 or later. You don't need a drive to start.
 
 ```
 git clone https://github.com/machdyne/grai
 cd grai
 make install        # puts grai in ~/.local/bin
 grai setup          # engine, model, hotkey, start at login: one question each
-grai new maxfield   # makes an agent on a plugged-in drive, or on this computer
+grai new maxfield   # makes an agent on this computer
 grai
 ```
 
@@ -26,19 +26,48 @@ Then:
 
 1. Tell Maxfield something. He remembers it, shows you one line about it, and `/undo` takes it back.
 2. Type `/model` and pick another model in the middle of the conversation. He is still Maxfield.
-3. Pull the drive out. He is gone from the list. Plug it into another computer and carry on.
+3. Plug in a drive and run `grai move maxfield to KALT1`. Now he lives there. Pull the drive out and he is gone; plug it into another computer and carry on.
 
 **Super+G** opens and closes the window. It is optional, and it shows the same conversation as the terminal, live. `grai setup` sets the key on GNOME and prints the line to add for sway, i3, Hyprland, KDE and Xfce.
+
+## Managing agents
+
+Every agent has one home, this computer or a drive. Managing them is copying folders, and these commands do it safely:
+
+```
+grai agents                            # who is where
+grai move maxfield to KALT1            # take him with you
+grai move maxfield to computer         # bring him home
+grai copy maxfield to KALT2 as otto    # a second, separate agent
+grai backup maxfield                   # a dated copy that is never loaded
+grai restore maxfield
+```
+
+## Who may read whose memory
+
+An agent reads only its own memory until you say otherwise:
+
+```
+grai allow alan to read everyone
+grai allow carl to read alan
+grai deny alan to read greta           # an exception
+grai access                            # the whole picture
+```
+
+Access means reading, never changing, and it covers memory, not instructions or conversations. grai also tells you about indirect ways: if Carl reads Alan and Alan reads everyone, what Alan writes down can reach Carl. The rules stay on this computer. grai shows a line in the conversation whenever one agent reads another.
 
 ## Models
 
 ```
-grai models                                  # what is installed, and what suits this computer
-grai get gemma4:e4b                          # a short name from that list
-grai get unsloth/Qwen4-35B-A3B-GGUF:Q4_K_M   # or any GGUF repository on Hugging Face
+grai models                                     # what is here, and what suits this computer
+grai get gemma4:e4b                             # a short name from that list
+grai get hf:unsloth/Qwen4-35B-A3B-GGUF:Q4_K_M   # from Hugging Face
+grai get ollama:gemma4:12b                      # from Ollama's library
 ```
 
-Models that Ollama has already downloaded show up by themselves. You can also drop any `.gguf` file into `~/.local/share/grai/models`.
+Nothing is stored twice. `hf:` models go into the shared Hugging Face cache, which llama.cpp and many other programs use too. `ollama:` models go into Ollama's own store. Whatever is in either place already shows up by itself, and loose `.gguf` files can go into `~/.local/share/grai/models`.
+
+Agents save memories by calling tools, so they need a model that can do that. All the suggested ones can. With another model you can still talk, and grai tells you that nothing new will be remembered.
 
 The work is done by [llama.cpp](https://github.com/ggml-org/llama.cpp), which grai runs as a separate program. If you have `llama-server`, grai uses it. If not, `grai engine` fetches the project's own release and checks its checksum. The default build uses Vulkan, which works with AMD, Intel and NVIDIA cards. `grai engine cuda` and `grai engine rocm` get the makers' own versions. If the model is larger than the card, part of it runs on the processor. New models work as soon as llama.cpp supports them: run `grai engine` again to update.
 
@@ -64,6 +93,7 @@ grai recognises both and mounts them if your desktop doesn't. Everything else wo
 ## What grai promises
 
 - Nothing is loaded from a drive until you allow it, and grai asks again if the agent's instructions change.
+- An agent reads another's memory only if you allowed it.
 - Messages in an agent's inbox are treated as information, not as orders.
 - Scheduled tasks need a separate yes on each computer.
 - When a drive is unplugged, the agent is dropped and the engine that read it is stopped.
@@ -86,7 +116,7 @@ for _, a := range d.Agents() {
 
 ## Status
 
-Version 0.1. Linux on x86-64 and arm64. If something in the layout is wrong or missing, please open an issue: that is what this version is for.
+Version 0.2. Linux on x86-64 and arm64. If something in the layout is wrong or missing, please open an issue: that is what this version is for.
 
 ## Licence
 
