@@ -14,6 +14,7 @@ window ───┘   127.0.0.1 only        └─ llama-server (separate progra
 | `drives.go` | Finds drives and tells them apart |
 | `app.go` | Permission, conversation, memory, tasks |
 | `actions.go` | The agent's tools and what it is told about them |
+| `facts.go` | Names and values in `memory.txt` |
 | `access.go` | Who may read whose memory |
 | `manage.go`, `commands.go` | Moving, copying, backups, and their commands |
 | `engine.go`, `models.go` | llama.cpp, downloads, the Hugging Face and Ollama caches |
@@ -24,7 +25,7 @@ window ───┘   127.0.0.1 only        └─ llama-server (separate progra
 
 The agent has six tools: `remember`, `forget`, `read_file`, `write_file`, `clear_message` and `send_message`. They use the model's native tool calling, so it needs a model that has it. grai asks llama-server whether the model's template does.
 
-`remember` takes a name and a value and writes one line, `- favourite colour: green (2026-12-26)`. That is a standard Markdown list item, and it is found under any heading and at any depth of a list. Using the name again replaces the line where it stands. So memory works like a small key-value database, but it is a text file that any person, model or editor can read, and it fits on a 256 KB drive. Other text, and anything in a code block, is left alone.
+`remember` takes a name and a value and writes a Markdown list item, `- favourite colour: green (2026-12-26)`. Headings group facts, so `database:k` is the item `k` under the heading `database`. `read_file` takes such an address as well, also for an agent whose memory may be read: `alan/database:k`. Using a name again replaces the line where it stands. So memory works like a small key-value database, but it is a text file that any person, model or editor can read, and it fits on a 256 KB drive. Other text, and anything in a code block, is left alone. `facts.go` holds all of this.
 
 An agent can change only its own `mem/` and remove messages from its own inbox. It can't run programs, use the network or touch `cfg/`. A message to another agent waits for your approval.
 

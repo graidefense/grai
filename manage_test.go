@@ -79,6 +79,14 @@ func TestAccessRules(t *testing.T) {
 	if sees("alan", "greta") || !sees("alan", "carl") {
 		t.Fatal("the exception to * doesn't work")
 	}
+	os.WriteFile(dirs["alan"]+"/mem/memory.txt", []byte("# database\n- k:v\n- other: hidden\n"), 0o644)
+	if s := tries("carl", "alan/database:k"); !strings.HasSuffix(s, "\nv") {
+		t.Fatal("a single fact by its address:", s)
+	}
+	if s := tries("greta", "alan/database:k"); strings.HasSuffix(s, "\nv") {
+		t.Fatal("read a fact without permission")
+	}
+	os.WriteFile(dirs["alan"]+"/mem/memory.txt", []byte("- secret of alan\n"), 0o644)
 	// Reading never means writing.
 	m.reply = func(_, _ string) string {
 		return `{{write_file {"file":"alan/memory.txt","text":"x"}}}{{clear_message {"file":"alan/x"}}}ok`

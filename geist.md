@@ -92,24 +92,35 @@ A `read` line names one agent, or `*` for all of them. It is a wish, not a permi
 
 `memory.txt` is always read. We don’t define its contents, because its reader is a language model and ordinary sentences are enough. The agent may keep other files beside it and say so in `memory.txt`: “Notes about the garden are in garden.txt.” When `memory.txt` gets long, the app asks the agent to tidy it.
 
-An app may keep single facts as list items with a name and a value. This is ordinary Markdown, not a syntax of our own:
+An app may keep single facts as list items with a name and a value, grouped by headings. This is ordinary Markdown, not a syntax of our own:
 
 ```
-# Anna
-
 - birthday: 4 May (2026-11-02)
 
-## Garden
+# database
+- k: v
 
+# garden
 - beds
   - south wall: room for two rows (2026-12-26)
+
+## tools
+- spade: in the shed
 ```
 
-A fact is any list item with a colon after its name. It works at every level: under any heading, and in a list inside a list. The date says when it was written, and is optional.
+A fact is any list item with a colon after its name, at any depth of a list. The date says when it was written, and is optional. Its address is the headings above it and its name, joined by colons:
 
-- **Remember.** A new value replaces the old one where it stands. A new fact goes at the end of the file.
+| Address | Value |
+| --- | --- |
+| `birthday` | 4 May |
+| `database:k` | v |
+| `garden:south wall` | room for two rows |
+| `garden:tools:spade` | in the shed |
+
+- **Remember.** A new value replaces the old one where it stands. A new fact goes under its heading, which is added if it is missing. A fact without a heading goes above the first one.
 - **Forget.** The line is removed.
-- **One name, one fact.** Headings help readers, but they are not part of the name. If a name stands in the file twice, the app changes neither and asks for a fuller name, such as “garden status”.
+- **Read.** An agent can ask for one fact instead of a whole file. If it may read Alan’s memory, `alan/database:k` works too.
+- **Short addresses.** Headings may be left out while the rest is unique: `spade` is enough here. If several facts fit, the app changes none of them and names them all. Capitals and emphasis don’t matter.
 
 That gives the agent a small database that is still a text file. All other text is just as valid, and an app leaves it alone.
 

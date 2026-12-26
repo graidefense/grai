@@ -122,7 +122,7 @@ func (a *App) readOther(id, who, file string) string {
 		if hash(ag.System(), ag.Chat()) != in.print {
 			return errors.New("changed")
 		}
-		s, err := ag.ReadMem(file)
+		s, err := readMem(ag, file)
 		if err == nil {
 			text = s
 		}

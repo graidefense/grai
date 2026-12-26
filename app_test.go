@@ -754,14 +754,14 @@ func TestFactsAreNamed(t *testing.T) {
 		}
 	}
 	mem := read(t, dir, "mem/memory.txt")
-	if !strings.HasPrefix(mem, "Free text stays: always\n- Colour: green (") || !strings.Contains(mem, "\n- boat, name: Ida (") || strings.Contains(mem, "red") {
+	if !strings.HasPrefix(mem, "Free text stays: always\n- Colour: green (") || !strings.Contains(mem, "\n\n# boat\n- name: Ida (") || strings.Contains(mem, "red") {
 		t.Fatal(mem)
 	}
 	first := <-ev
 	if err := a.undo(first.Undo); err != nil { // the older of the two changes
 		t.Fatal(err)
 	}
-	if mem = read(t, dir, "mem/memory.txt"); !strings.Contains(mem, "- colour: red (2026-01-01)\n- boat, name") {
+	if mem = read(t, dir, "mem/memory.txt"); !strings.Contains(mem, "- colour: red (2026-01-01)\n\n# boat\n- name") {
 		t.Fatal(mem)
 	}
 	if err := a.forget(id, "colour"); err != nil || strings.Contains(read(t, dir, "mem/memory.txt"), "red") {
@@ -781,7 +781,8 @@ func TestFactsAreMarkdown(t *testing.T) {
 	}
 	day := " (" + time.Now().Format("2006-01-02") + ")"
 	want := strings.Replace(src, "  - **South wall**: one row (2026-01-01)", "  - south wall: two rows"+day, 1)
-	want = strings.Replace(want, "    * soil: clay", "    - soil: loam"+day, 1) + "- colour: green" + day + "\n"
+	want = strings.Replace(want, "    * soil: clay", "    - soil: loam"+day, 1)
+	want = strings.Replace(want, "# Anna", "- colour: green"+day+"\n\n# Anna", 1)
 	if got := read(t, dir, "mem/memory.txt"); got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
@@ -791,13 +792,69 @@ func TestFactsAreMarkdown(t *testing.T) {
 	if err := a.forget(id, "status"); err == nil {
 		t.Fatal("removed two different facts")
 	}
-	for range 3 {
+	// The address says which one.
+	if err := a.remember(id, "house:status", "sold"); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, dir, "mem/memory.txt"); !strings.Contains(got, "- status: resting") || !strings.Contains(got, "- status: sold") {
+		t.Fatal(got)
+	}
+	for range 4 {
 		if err := a.undo((<-ev).Undo); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if got := read(t, dir, "mem/memory.txt"); got != src {
 		t.Fatalf("undo left\n%s", got)
+	}
+}
+
+func TestAddresses(t *testing.T) {
+	text := ""
+	set := func(addr, v string) {
+		t.Helper()
+		var err error
+		if text, _, _, err = setFact(text, addr, v, "D"); err != nil {
+			t.Fatal(addr, err)
+		}
+	}
+	set("database:k", "v")
+	if text != "# database\n- k: v (D)\n" {
+		t.Fatalf("%q", text)
+	}
+	set("anna:garden:status", "resting")
+	set("database:j", "w")
+	set("Database:K", "v2")
+	set("anna:age", "42")
+	set("loose", "yes")
+	want := "- loose: yes (D)\n\n# database\n- K: v2 (D)\n- j: w (D)\n\n# anna\n- age: 42 (D)\n\n## garden\n- status: resting (D)\n"
+	if text != want {
+		t.Fatalf("got\n%s\nwant\n%s", text, want)
+	}
+	for addr, v := range map[string]string{"database:k": "v2 (D)", "k": "v2 (D)", "garden:status": "resting (D)", "anna:status": "resting (D)", "anna:garden:status": "resting (D)", "database:status": "", "garden:anna:status": ""} {
+		f, err := lookup(text, addr)
+		if err != nil || (f == nil) != (v == "") || f != nil && f.value != v {
+			t.Error(addr, f, err)
+		}
+	}
+	// The example in geist.md must be true.
+	doc, _ := os.ReadFile("geist.md")
+	_, ex, _ := strings.Cut(string(doc), "not a syntax of our own:\n\n```\n")
+	ex, _, _ = strings.Cut(ex, "```")
+	for addr, v := range map[string]string{"birthday": "4 May (2026-11-02)", "database:k": "v", "garden:south wall": "room for two rows (2026-12-26)", "garden:tools:spade": "in the shed", "spade": "in the shed"} {
+		if f, err := lookup(ex, addr); err != nil || f == nil || f.value != v {
+			t.Error("geist.md:", addr, f, err)
+		}
+	}
+	set("house:status", "sold")
+	if _, err := lookup(text, "status"); err == nil || !strings.Contains(err.Error(), "anna:garden:status, house:status") {
+		t.Error(err)
+	}
+	if f, _ := lookup("# database\n- k:v\n", "database:k"); f == nil || f.value != "v" { // no space
+		t.Error(f)
+	}
+	if same, _, _, _ := setFact(text, "house:status", "sold", "E"); same != text {
+		t.Error("rewrote what it knew")
 	}
 }
 
