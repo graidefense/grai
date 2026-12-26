@@ -170,7 +170,7 @@ func TestExample(t *testing.T) {
 	if len(as) != 1 || len(as[0].Prefs().Schedules) != 1 || len(as[0].Inbox()) != 0 {
 		t.Fatal("the example is broken")
 	}
-	if s, _ := d.Read("README.txt"); s != readme {
+	if s, _ := d.Read(readmeFile); s != readme {
 		t.Fatal("the example's README differs from the one grai writes")
 	}
 }

@@ -32,6 +32,8 @@ func crew(t *testing.T, m *model, names ...string) (*App, *hub, map[string]strin
 
 func (a *App) again() { a.mu.Lock(); a.busyScan = map[string]time.Time{}; a.mu.Unlock(); a.look() }
 
+func (a *App) again2(drive string) { a.mu.Lock(); d := a.drives[drive]; a.mu.Unlock(); a.scan(d) }
+
 func TestAccessRules(t *testing.T) {
 	m := &model{}
 	a, h, id, dirs := crew(t, m, "alan", "carl", "greta")
@@ -182,7 +184,24 @@ func TestMoveCopyBackupRestore(t *testing.T) {
 	if len(a.backups()) != 2 {
 		t.Fatal("the replaced agent wasn't backed up")
 	}
-	if err := a.remove(home, false); err != nil || exists(at) || len(a.st.Access) != 0 {
+	// Backups on a drive where the agent doesn't live, and a move onto them.
+	carls := c.Drive
+	if _, err := a.backup(home, carls); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Dir(filepath.Dir(dirs["carl"]))
+	if es, _ := os.ReadDir(root); len(es) != 1 || es[0].Name() != "agents" {
+		t.Fatal("put something beside agents/:", es)
+	}
+	a.again2(carls)
+	if _, ok := a.agents[carls+"/alan"]; ok {
+		t.Fatal("a folder with only backups was taken for an agent")
+	}
+	if home, err = a.copyAgent(home, carls, "", true); err != nil || len(a.backups()) != 3 || exists(at+"/cfg") {
+		t.Fatal("backups must stay where they are:", err, a.backups())
+	}
+	at = filepath.Join(root, "agents/alan")
+	if err := a.remove(home, false); err != nil || exists(at+"/cfg") || len(a.backups()) != 3 || len(a.st.Access) != 0 {
 		t.Fatal("remove", err, a.st.Access)
 	}
 }

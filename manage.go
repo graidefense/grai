@@ -3,8 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -14,10 +12,8 @@ import (
 )
 
 // Managing agents is copying folders. An agent has one home, on the computer
-// or on a drive, and is only ever changed there. Backups are copies that lie
-// outside agents/, so nothing loads them.
-
-func backupDir() string { return filepath.Join(dataDir(), "backups") }
+// or on a drive, and is only ever changed there. Backups lie in its folder,
+// in backups/, where nothing loads them.
 
 // quietly waits until no agent is answering, so that files don't change while
 // they are copied.
@@ -179,86 +175,54 @@ type Backup struct {
 	Name  string `json:"name"`
 	When  string `json:"when"`
 	Place string `json:"place"` // label
-	dir   string
+	drive Drive
 }
 
-// backup copies an agent to backups/DATE/agents/NAME, on this computer or on
-// a drive. That folder has the geist layout too, so it can be used by hand.
+// backup saves a dated copy, on this computer or on a drive.
 func (a *App) backup(id, drive string) (b Backup, err error) {
 	err = a.quietly(func() error { b, err = a.backupNow(id, drive); return err })
 	return
 }
 
 func (a *App) backupNow(id, drive string) (b Backup, err error) {
-	base, label := backupDir(), "This computer"
+	d := folderDrive(hereDir())
 	if drive != "" {
-		d, err := a.place(drive)
-		if err != nil {
+		if d, err = a.place(drive); err != nil {
 			return b, err
-		}
-		if g, err := d.open(); err != nil { // the drive must really be there
-			return b, err
-		} else {
-			g.Close()
-		}
-		base, label = filepath.Join(d.Dir, "backups"), d.Label
-		if st, err := os.Lstat(base); err == nil && !st.IsDir() {
-			return b, errors.New("backups on that drive is not a folder")
 		}
 	}
-	when := time.Now().Format("2006-01-02-1504")
-	dir := filepath.Join(base, when)
+	g, err := d.open()
+	if err != nil {
+		return b, err
+	}
+	defer g.Close()
 	err = a.with(id, func(in AgentInfo, ag *geist.Agent) error {
-		for i := 2; exists(filepath.Join(dir, "agents", in.Name)); i++ {
-			when = fmt.Sprintf("%s-%d", time.Now().Format("2006-01-02-1504"), i)
-			dir = filepath.Join(base, when)
-		}
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return err
-		}
-		g, err := geist.Open(dir)
-		if err != nil {
-			return err
-		}
-		defer g.Close()
-		if _, err = ag.Copy(g, in.Name); err != nil {
-			if es, _ := os.ReadDir(filepath.Join(dir, "agents")); len(es) == 0 {
-				os.RemoveAll(dir)
-			}
-			return err
-		}
-		b = Backup{Name: in.Name, When: when, Place: label, dir: dir}
-		return nil
+		when, err := ag.Backup(g, time.Now())
+		b = Backup{in.Name, when, d.Label, d}
+		return err
 	})
 	return
 }
 
 func (a *App) backups() []Backup {
-	type spot struct{ dir, label string }
-	spots := []spot{{backupDir(), "This computer"}}
+	places := []Drive{folderDrive(hereDir())}
 	a.mu.Lock()
 	for _, id := range a.order {
-		if d := a.drives[id]; d.Dev != "" {
-			spots = append(spots, spot{filepath.Join(d.Dir, "backups"), d.Label})
+		if d := a.drives[id]; d.Dir != hereDir() {
+			places = append(places, d)
 		}
 	}
 	a.mu.Unlock()
 	out := []Backup{}
-	for _, s := range spots {
-		ents, _ := os.ReadDir(s.dir)
-		for _, e := range ents {
-			if !e.IsDir() {
-				continue
-			}
-			g, err := geist.Open(filepath.Join(s.dir, e.Name()))
-			if err != nil {
-				continue
-			}
-			for _, ag := range g.Agents() {
-				out = append(out, Backup{ag.Name, e.Name(), s.label, g.Path})
-			}
-			g.Close()
+	for _, d := range places {
+		g, err := d.open()
+		if err != nil {
+			continue
 		}
+		for _, x := range g.Backups() {
+			out = append(out, Backup{x[0], x[1], d.Label, d})
+		}
+		g.Close()
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].When > out[j].When })
 	return out
@@ -274,7 +238,7 @@ func (a *App) restore(name, when, drive string, replace bool) (Backup, error) {
 			break
 		}
 	}
-	if b.dir == "" {
+	if b.Name == "" {
 		return b, errors.New("there is no such backup. See: grai backups")
 	}
 	err := a.quietly(func() error {
@@ -294,7 +258,7 @@ func (a *App) restore(name, when, drive string, replace bool) (Backup, error) {
 				return err
 			}
 		}
-		src, err := geist.Open(b.dir)
+		src, err := b.drive.open()
 		if err != nil {
 			return err
 		}
@@ -309,7 +273,7 @@ func (a *App) restore(name, when, drive string, replace bool) (Backup, error) {
 				return err
 			}
 		}
-		if _, err = src.Agent(b.Name).Copy(g, b.Name); err != nil {
+		if _, err = src.Restore(b.Name, b.When, g); err != nil {
 			return err
 		}
 		a.scan(to)

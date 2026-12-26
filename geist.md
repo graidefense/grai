@@ -33,8 +33,8 @@ Game consoles solved a similar problem with the memory card. You could take your
 A drive holds one or more agents. This one holds an agent called Maxfield:
 
 ```
-README.txt
 agents/
+  README.txt
   maxfield/
     cfg/
       system.txt
@@ -47,11 +47,11 @@ agents/
     history.txt
 ```
 
-The folder name is the agent’s name. Only `system.txt` is required.
+`agents/` is the only thing an app puts on the drive, so the drive can hold whatever else you like. The folder name is the agent’s name. Only `system.txt` is required, and a folder without it is not an agent.
 
 | Place | Who writes it | What it holds |
 | --- | --- | --- |
-| `README.txt` | The app, once | What this drive is and how the layout works, for whoever finds it |
+| `README.txt` | The app, once | How the layout works, for whoever finds the drive |
 | `cfg/` | You | Who the agent is and how it should behave |
 | `mem/` | The agent | What it wants to remember |
 | `inbox/` | Anyone | Messages waiting for the agent |
@@ -120,7 +120,7 @@ An agent lives in one place: a folder on a computer, or a drive. The layout is t
 
 - **Move.** The agent has a new home. What the owner decided about it on this computer goes with it.
 - **Copy.** There are now two agents. They share a past, but what one learns the other doesn’t know.
-- **Backup.** A copy that no app loads. It lies outside `agents/`, in `backups/`, in a folder named after the date, and has the same layout inside: `backups/2026-12-26-1052/agents/maxfield/`.
+- **Backup.** A copy that no app loads. It lies in the agent’s folder, in `backups/`, under its date: `agents/maxfield/backups/2026-12-26-1052/`. It can also be on a drive where the agent doesn’t live. The folder there then holds only `backups/`. Moving, copying or deleting an agent leaves its backups where they are.
 
 An app doesn’t keep two homes in step by itself. If an agent were alive in both, each would learn different things.
 

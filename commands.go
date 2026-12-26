@@ -248,6 +248,11 @@ func manage(c Client, cmd string, args []string) error {
 			return err
 		}
 		fmt.Println(a.Title + " is gone from " + from.Label + ".")
+		var bs []Backup
+		c.post("backups", Request{}, &bs)
+		if slices.ContainsFunc(bs, func(b Backup) bool { return b.Name == a.Name }) {
+			fmt.Println("Backups remain. See: grai backups")
+		}
 		return nil
 	}
 	if where == "" && cmd != "backup" {

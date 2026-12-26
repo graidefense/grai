@@ -172,15 +172,16 @@ func (d *Drive) Agents() []*Agent {
 	return out
 }
 
-func (d *Drive) Agent(name string) *Agent { return &Agent{Name: name, d: d} }
+func (d *Drive) Agent(name string) *Agent { return &Agent{Name: name, d: d, dir: "agents/" + name} }
 
 // Agent is one folder in agents/. The folder name is the agent's name.
 type Agent struct {
 	Name string
 	d    *Drive
+	dir  string
 }
 
-func (a *Agent) p(name string) string { return "agents/" + a.Name + "/" + name }
+func (a *Agent) p(name string) string { return a.dir + "/" + name }
 
 // Title is the name as people write it: Maxfield.
 func (a *Agent) Title() string {
@@ -315,13 +316,11 @@ func (d *Drive) New(name, instructions, model string) (*Agent, error) {
 		return nil, ErrName
 	}
 	a := d.Agent(name)
-	if _, err := d.root.Lstat("agents/" + name); err == nil {
+	if a.exists() {
 		return nil, fmt.Errorf("there is already an agent called %s here", a.Title())
 	}
-	if !d.Exists("README.txt") {
-		if err := d.Write("README.txt", readme); err != nil {
-			return nil, err
-		}
+	if err := d.prepare(); err != nil {
+		return nil, err
 	}
 	prefs := "# Preferences only. An app may ignore any line.\n"
 	if model != "" {
@@ -337,16 +336,28 @@ func (d *Drive) New(name, instructions, model string) (*Agent, error) {
 		{"cfg", "system.txt", strings.TrimSpace(instructions) + "\n"}, // last: it makes the agent exist
 	} {
 		if err := a.write(f[0], f[1], f[2]); err != nil {
-			d.root.RemoveAll("agents/" + name)
+			a.clear()
 			return nil, err
 		}
 	}
 	return a, friendly(d.root.MkdirAll(a.p("inbox"), 0o755))
 }
 
-const readme = `This drive holds one or more AI agents.
+func (a *Agent) exists() bool { return a.d.Exists(a.p("cfg/system.txt")) }
 
-An agent is a folder in agents/. The folder name is the agent's name.
+const readmeFile = "agents/README.txt"
+
+// prepare makes agents/, the only thing an app puts on a drive.
+func (d *Drive) prepare() error {
+	if err := d.root.MkdirAll("agents", 0o755); err != nil || d.Exists(readmeFile) {
+		return friendly(err)
+	}
+	return d.Write(readmeFile, readme)
+}
+
+const readme = `This folder holds one or more AI agents.
+
+Each folder is an agent. The folder name is the agent's name.
 Everything is plain text. You can read and change all of it.
 
   cfg/system.txt   who the agent is (written by you)
@@ -354,13 +365,13 @@ Everything is plain text. You can read and change all of it.
   mem/             what the agent remembers (written by the agent)
   inbox/           messages for the agent: leave a text file here
   history.txt      the recent conversation; delete it to keep none
+  backups/         older copies, which no app loads
 
-To talk to an agent, plug the drive into a computer with an app that
-knows the geist layout. The layout is in the public domain:
-https://github.com/machdyne/grai
+To talk to an agent, use an app that knows the geist layout. The layout
+is in the public domain: https://github.com/machdyne/grai
 
 There are no passwords here, and there should never be any. Whoever
-finds this drive can read it.
+has these files can read them.
 `
 
 // Used adds up the size of the layout's own files.
