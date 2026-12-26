@@ -946,7 +946,9 @@ func (a *App) change(id, file, say, line, was string, edit func(before string) (
 // editor can read it. A new value replaces the old one where it stands, under
 // any heading and at any depth of a list. New facts go to the end.
 func (a *App) remember(id, name, value string) error {
-	one := func(s string, n int) string { return clip(strings.Trim(strings.Join(strings.Fields(s), " "), "-*: "), n) }
+	one := func(s string, n int) string {
+		return clip(strings.Trim(strings.Join(strings.Fields(s), " "), "-*: "), n)
+	}
 	name, value = strings.ReplaceAll(one(name, 80), ":", ","), one(value, 600)
 	if name == "" || value == "" {
 		return errors.New("a fact needs a name and a value")
