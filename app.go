@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"runtime/debug"
 	"slices"
@@ -201,7 +202,13 @@ func (a *App) update(found, blanks []Drive) {
 	// holds up the others.
 	for id, d := range a.drives {
 		t, seen := a.busyScan[id]
-		if seen && (t.IsZero() || time.Since(t) < 4*time.Second) {
+		// A drive without agents may be somebody's backup disk. Look at it
+		// less often, so that it can go to sleep.
+		rest := 4 * time.Second
+		if !d.Machdyne && !slices.ContainsFunc(slices.Collect(maps.Values(a.agents)), func(x *AgentInfo) bool { return x.Drive == id }) {
+			rest = 30 * time.Second
+		}
+		if seen && (t.IsZero() || time.Since(t) < rest) {
 			continue
 		}
 		a.busyScan[id] = time.Time{}

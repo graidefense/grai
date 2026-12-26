@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>grai</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='6' fill='%232b5a8c'/%3E%3Cpath transform='translate(8.2 4.6) scale(1.2)' fill='%23fff' d='M0 0h13v4H4v8h3v4H0zM6 6h7v13H9v-9H6z'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='6' fill='%23355e3b'/%3E%3Cpath transform='translate(8.2 4.6) scale(1.2)' fill='%23fff' d='M0 0h13v4H4v8h3v4H0zM6 6h7v13H9v-9H6z'/%3E%3C/svg%3E">
 <style>
 /* Cold steel, with the two colours steel takes on when it is tempered:
    blue for what is active, straw for what waits for the owner. */
@@ -180,7 +180,7 @@ function meter(d) {
 function drawHub() {
   const rows = S.drives.flatMap(d => {
     const here = S.agents.filter(a => a.drive === d.id), fresh = known.has(d.id) ? "" : " in";
-    if (!here.length) return d.label === "This computer" ? [] : [el("button", { type: "button", className: "row1 empty" + fresh, disabled: d.blank, onclick: () => newAgent(d.id) },
+    if (!here.length) return !d.machdyne ? [] : [el("button", { type: "button", className: "row1 empty" + fresh, disabled: d.blank, onclick: () => newAgent(d.id) },
       el("b", { textContent: d.blank ? "Not formatted yet" : "Make an agent here" }), el("span", { className: "label", textContent: d.label }), el("span", { className: "side" }, meter(d)))];
     return here.map(a => {
       const b = el("button", { type: "button", className: "row1" + fresh, onclick: () => choose(a.id) },
