@@ -2,7 +2,7 @@ VERSION := $(shell sed -n 's/^var version = "\(.*\)"/\1/p' main.go)
 PREFIX ?= $(HOME)/.local
 export CGO_ENABLED = 0
 
-grai: $(wildcard *.go geist/*.go) ui.html go.mod
+grai: $(wildcard *.go geist/*.go) ui.html icon.svg go.mod
 	go build -trimpath -ldflags="-s -w" -o $@ .
 
 test:

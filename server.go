@@ -408,6 +408,7 @@ func serve() error {
 	defer os.Remove(runtimeFile())
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer cancel()
+	refreshIcon()
 	go app.reloadModels()
 	go app.watch(ctx)
 	srv := &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}

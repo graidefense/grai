@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"os"
@@ -218,7 +219,7 @@ func join(names []string) string {
 
 func notify(title, text string) {
 	if p, err := exec.LookPath("notify-send"); err == nil && root == "" {
-		exec.Command(p, "-a", "grai", "--", title, text).Start()
+		exec.Command(p, "-a", "grai", "-i", iconFile(), "--", title, text).Start()
 	}
 }
 
@@ -295,12 +296,42 @@ func setAutostart(bin string) error {
 	return os.WriteFile(filepath.Join(d, "grai.desktop"), []byte(desktopFile("grai", `"`+bin+`" serve`)+"X-GNOME-Autostart-enabled=true\nNoDisplay=true\n"), 0o644)
 }
 
+//go:embed icon.svg
+var icon []byte
+
+func iconFile() string { return filepath.Join(dataDir(), "icon.svg") }
+
+func launcherFile() string {
+	return filepath.Join(filepath.Dir(dataDir()), "applications", "grai.desktop")
+}
+
+// refreshIcon brings the icon of an earlier version up to date. It only
+// touches the menu entry if the owner has one.
+func refreshIcon() {
+	os.WriteFile(iconFile(), icon, 0o644)
+	b, err := os.ReadFile(launcherFile())
+	if err != nil {
+		return
+	}
+	ls := strings.Split(string(b), "\n")
+	for i, l := range ls {
+		if strings.HasPrefix(l, "Icon=") {
+			ls[i] = "Icon=" + iconFile()
+		}
+	}
+	if s := strings.Join(ls, "\n"); s != string(b) {
+		os.WriteFile(launcherFile(), []byte(s), 0o644)
+	}
+}
+
 func setLauncher(bin string) error {
-	d := filepath.Join(filepath.Dir(dataDir()), "applications")
-	if err := mkdir(d); err != nil {
+	if err := mkdir(filepath.Dir(launcherFile())); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(d, "grai.desktop"), []byte(desktopFile("grai", `"`+bin+`" window`)+"StartupWMClass=grai\nCategories=Utility;\nIcon=drive-removable-media-usb\n"), 0o644)
+	if err := os.WriteFile(iconFile(), icon, 0o644); err != nil {
+		return err
+	}
+	return os.WriteFile(launcherFile(), []byte(desktopFile("grai", `"`+bin+`" window`)+"StartupWMClass=grai\nCategories=Utility;\nIcon="+iconFile()+"\n"), 0o644)
 }
 
 func desktopFile(name, cmd string) string {
