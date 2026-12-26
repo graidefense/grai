@@ -769,6 +769,38 @@ func TestFactsAreNamed(t *testing.T) {
 	}
 }
 
+func TestFactsAreMarkdown(t *testing.T) {
+	a, _, id, dir := one(t, &model{}, "")
+	src := "# Anna\n\nShe *likes* tea.\n\n## Garden\n\n- beds\n  - **South wall**: one row (2026-01-01)\n    * soil: clay\n- status: resting\n\n## House\n\n+ status: painted\n\n```\n- colour: red\n```\n"
+	os.WriteFile(dir+"/mem/memory.txt", []byte(src), 0o644)
+	ev := a.subscribe()
+	for _, f := range [][2]string{{"south wall", "two rows"}, {"soil", "loam"}, {"colour", "green"}} {
+		if err := a.remember(id, f[0], f[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	day := " (" + time.Now().Format("2006-01-02") + ")"
+	want := strings.Replace(src, "  - **South wall**: one row (2026-01-01)", "  - south wall: two rows"+day, 1)
+	want = strings.Replace(want, "    * soil: clay", "    - soil: loam"+day, 1) + "- colour: green" + day + "\n"
+	if got := read(t, dir, "mem/memory.txt"); got != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
+	}
+	if err := a.remember(id, "status", "x"); err == nil {
+		t.Fatal("changed one of two facts with the same name")
+	}
+	if err := a.forget(id, "status"); err == nil {
+		t.Fatal("removed two different facts")
+	}
+	for range 3 {
+		if err := a.undo((<-ev).Undo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := read(t, dir, "mem/memory.txt"); got != src {
+		t.Fatalf("undo left\n%s", got)
+	}
+}
+
 func TestParseArgs(t *testing.T) {
 	if x, ok := parseArgs(`{"name":"age","value":42,"file":null}`); !ok || x != (Args{Name: "age", Value: "42"}) {
 		t.Fatal(x, ok)

@@ -23,7 +23,7 @@ Game consoles solved a similar problem with the memory card. You could take your
 ## Principles
 
 1. **Don’t guess the future.** The layout fixes only what we expect to stay true: agents have names, instructions and memories, and both people and models can read text. Anything tied to a particular model, app or computer stays off the drive or is only a preference.
-2. **Plain text.** Every file opens in any text editor. If all the software is gone, the agent can still be read.
+2. **Plain text.** Every file opens in any text editor. If all the software is gone, the agent can still be read. The text may use Markdown, which reads well with or without software that knows it.
 3. **One writer per place.** You, the agent, the app and visitors each have their own place to write, so nobody overwrites anybody else.
 4. **If the file is there, the feature is on.** Optional features have no hidden switches. Delete the history file and no history is kept.
 5. **The computer asks first.** A drive can say what an agent would like. The owner decides what happens on each computer.
@@ -59,6 +59,8 @@ agents/
 
 You can read and change everything. All files are UTF-8 text. An app ignores files it doesn’t know, leaves them in place and never deletes them, so others can add to the layout without breaking it.
 
+Instructions, memories, notes and messages may use Markdown: headings, lists, emphasis. The files are still called `.txt`, so that they open on any computer and each has only one name. Two files are not Markdown, because an app reads them line by line: `prefs.txt` and `history.txt`.
+
 ### cfg: who the agent is
 
 - `system.txt` is always read. Keep it short, because small computers can only give a model a small amount of text at once.
@@ -90,13 +92,26 @@ A `read` line names one agent, or `*` for all of them. It is a wish, not a permi
 
 `memory.txt` is always read. We don’t define its contents, because its reader is a language model and ordinary sentences are enough. The agent may keep other files beside it and say so in `memory.txt`: “Notes about the garden are in garden.txt.” When `memory.txt` gets long, the app asks the agent to tidy it.
 
-An app may keep single facts as lines with a name and a value, so that a new value replaces the old one:
+An app may keep single facts as list items with a name and a value. This is ordinary Markdown, not a syntax of our own:
 
 ```
-- favourite colour: green (2026-12-26)
+# Anna
+
+- birthday: 4 May (2026-11-02)
+
+## Garden
+
+- beds
+  - south wall: room for two rows (2026-12-26)
 ```
 
-That gives the agent a small database that is still a text file. Other lines are just as valid, and an app leaves them alone.
+A fact is any list item with a colon after its name. It works at every level: under any heading, and in a list inside a list. The date says when it was written, and is optional.
+
+- **Remember.** A new value replaces the old one where it stands. A new fact goes at the end of the file.
+- **Forget.** The line is removed.
+- **One name, one fact.** Headings help readers, but they are not part of the name. If a name stands in the file twice, the app changes neither and asks for a fuller name, such as “garden status”.
+
+That gives the agent a small database that is still a text file. All other text is just as valid, and an app leaves it alone.
 
 ### inbox: messages for the agent
 

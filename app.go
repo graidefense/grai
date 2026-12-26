@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"sort"
@@ -940,13 +941,12 @@ func (a *App) change(id, file, say, line, was string, edit func(before string) (
 	})
 }
 
-// remember keeps a fact as one line of memory.txt: "- name: value (date)".
+// remember keeps a fact as one Markdown list item: "- name: value (date)".
 // It works like a table of names and values, but any person, model or text
-// editor can read it. A new value replaces the old one.
+// editor can read it. A new value replaces the old one where it stands, under
+// any heading and at any depth of a list. New facts go to the end.
 func (a *App) remember(id, name, value string) error {
-	one := func(s string, n int) string {
-		return clip(strings.Trim(strings.Join(strings.Fields(s), " "), "-*: "), n)
-	}
+	one := func(s string, n int) string { return clip(strings.Trim(strings.Join(strings.Fields(s), " "), "-*: "), n) }
 	name, value = strings.ReplaceAll(one(name, 80), ":", ","), one(value, 600)
 	if name == "" || value == "" {
 		return errors.New("a fact needs a name and a value")
@@ -956,43 +956,50 @@ func (a *App) remember(id, name, value string) error {
 	}
 	fact := name + ": " + value
 	line := "- " + fact + " (" + time.Now().Format("2006-01-02") + ")"
-	old, was := "", ""
+	old := ""
 	a.with(id, func(_ AgentInfo, ag *geist.Agent) error { old, _ = ag.ReadMem("memory.txt"); return nil })
-	for _, l := range strings.Split(old, "\n") {
-		if factName(l) == strings.ToLower(name) {
-			was = l
-		}
+	was := ""
+	if at := findFact(old, name); len(at) == 1 {
+		was = strings.Split(old, "\n")[at[0]]
+		line = was[:len(was)-len(strings.TrimLeft(was, " \t"))] + line
 	}
 	return a.change(id, "memory.txt", "Remembered: "+fact, line, was, func(before string) (string, error) {
 		if strings.Contains(before, "- "+fact+" (") {
 			return before, nil
 		}
-		var out []string
-		done := false
-		for _, l := range strings.Split(strings.TrimRight(before, "\n "), "\n") {
-			if factName(l) == strings.ToLower(name) {
-				if !done {
-					out = append(out, line)
-				}
-				done = true
-				continue
-			}
-			out = append(out, l)
+		at := findFact(before, name)
+		if len(at) > 1 {
+			return "", fmt.Errorf("%s stands in several places. Use a fuller name", name)
 		}
-		if !done {
-			out = append(out, line)
+		ls := strings.Split(strings.TrimRight(before, "\n "), "\n")
+		if len(at) == 1 {
+			ls[at[0]] = line
+		} else {
+			ls = append(ls, line)
 		}
-		return strings.TrimLeft(strings.Join(out, "\n"), "\n") + "\n", nil
+		return strings.TrimPrefix(strings.Join(ls, "\n"), "\n") + "\n", nil
 	})
 }
 
-func factName(l string) string {
-	k, _, ok := strings.Cut(strings.TrimSpace(l), ":")
-	k, dash := strings.CutPrefix(k, "- ")
-	if !ok || !dash {
-		return ""
+var factRe = regexp.MustCompile(`^\s*[-*+]\s+([^:]+):`)
+
+// findFact returns the lines that hold the fact with this name. Emphasis in
+// the name doesn't matter, and code blocks hold no facts.
+func findFact(text, name string) (at []int) {
+	plain := func(s string) string {
+		return strings.ToLower(strings.TrimSpace(strings.NewReplacer("*", "", "_", " ", "`", "").Replace(s)))
 	}
-	return strings.ToLower(strings.TrimSpace(k))
+	code := false
+	for i, l := range strings.Split(text, "\n") {
+		if t := strings.TrimSpace(l); strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+			code = !code
+			continue
+		}
+		if m := factRe.FindStringSubmatch(l); m != nil && !code && plain(m[1]) == plain(name) {
+			at = append(at, i)
+		}
+	}
+	return
 }
 
 const beforeTidy = "memory-before-tidy.txt"
@@ -1002,14 +1009,10 @@ func (a *App) forget(id, words string) error {
 	words = strings.TrimSpace(words)
 	drop := func(before string) (string, int) {
 		var out []string
+		at := findFact(before, words)
 		n := 0
-		named := slices.ContainsFunc(strings.Split(before, "\n"), func(l string) bool { return factName(l) == strings.ToLower(words) })
-		for _, l := range strings.Split(before, "\n") {
-			if named && factName(l) != strings.ToLower(words) {
-				out = append(out, l)
-				continue
-			}
-			if strings.Contains(strings.ToLower(l), strings.ToLower(words)) {
+		for i, l := range strings.Split(before, "\n") {
+			if slices.Contains(at, i) || len(at) == 0 && strings.Contains(strings.ToLower(l), strings.ToLower(words)) {
 				n++
 				continue
 			}
@@ -1018,6 +1021,9 @@ func (a *App) forget(id, words string) error {
 		return strings.Join(out, "\n"), n
 	}
 	err := a.change(id, "memory.txt", "Forgot: "+clip(words, 100), "", "", func(before string) (string, error) {
+		if len(findFact(before, words)) > 1 {
+			return "", fmt.Errorf("%s stands in several places. Your owner can remove the right one", words)
+		}
 		after, n := drop(before)
 		if total := strings.Count(strings.TrimSpace(before), "\n") + 1; len(words) < 3 || n > 3 && n > total/2 {
 			return "", errors.New("that would remove most of the memory. Do it by hand if you mean it")
@@ -1143,7 +1149,7 @@ func (a *App) tidy(ctx context.Context, id string, be Backend) {
 	}
 	a.emit(Event{Type: "status", Agent: id, Text: "Tidying the memory"})
 	be.Tools = false // here the answer itself is the new memory
-	text, _, err := a.ask(ctx, id, be, fmt.Sprintf("Your memory has grown long. Rewrite it in at most %d words. Keep every name, preference, decision, plan and file name. Merge what is repeated and drop what no longer matters. One fact on each line, as in: - name: value. Write only the new memory.", limit/9))
+	text, _, err := a.ask(ctx, id, be, fmt.Sprintf("Your memory has grown long. Rewrite it in at most %d words. Keep every name, preference, decision, plan and file name. Merge what is repeated and drop what no longer matters. Keep the headings. One fact on each line, as in: - name: value. Write only the new memory.", limit/9))
 	text = strings.TrimSpace(strings.Trim(strings.TrimSpace(text), "`"))
 	if err != nil || len(text) >= len(mem) || len(text) < len(mem)/10 {
 		return // not an improvement: keep what was there
