@@ -1,0 +1,221 @@
+// grai is a small chat program for language models that run on your own
+// computer. It knows the geist layout: plug in a drive and your agent is
+// there, unplug it and the agent leaves with you.
+package main
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+)
+
+var version = "0.1.0"
+
+const usage = `grai: talk to the agents on your drives
+
+  grai                   chat in the terminal
+  grai window            open or close the window (this is what a hotkey runs)
+  grai setup             engine, model, hotkey and start at login, one question each
+
+  grai say TEXT          ask one thing and print the answer
+  grai new NAME          make an agent on a plugged-in drive, or on this computer
+  grai agents            list agents and drives
+  grai folder PATH       use a folder like a drive
+
+  grai models            list models
+  grai get [MODEL]       download one: a name from the list, or owner/repo[:Q4_K_M]
+  grai engine [KIND]     download or update the engine: vulkan, cuda, rocm or cpu
+  grai stop              stop the background process and free the memory
+`
+
+func main() {
+	args := os.Args[1:]
+	cmd := ""
+	if len(args) > 0 {
+		cmd, args = args[0], args[1:]
+	}
+	if err := run(cmd, args); err != nil {
+		fmt.Fprintln(os.Stderr, "grai:", err)
+		os.Exit(1)
+	}
+}
+
+func run(cmd string, args []string) error {
+	switch cmd {
+	case "help", "-h", "--help":
+		fmt.Print(usage)
+		return nil
+	case "version", "--version":
+		fmt.Println("grai", version)
+		return nil
+	case "serve":
+		return serve()
+	case "stop":
+		if c, ok := running(); ok {
+			return c.post("quit", Request{}, nil)
+		}
+		return nil
+	case "", "window", "setup", "say", "new", "agents", "folder", "models", "get", "engine":
+	default:
+		return fmt.Errorf("there is no command %q. Try: grai help", cmd)
+	}
+	c, err := connect()
+	if err != nil {
+		return err
+	}
+	text := strings.Join(args, " ")
+	switch cmd {
+	case "":
+		return chat(c)
+	case "window":
+		return c.post("window", Request{Env: desktopEnv()}, nil)
+	case "setup":
+		return setup(c)
+	case "say":
+		return say(c, text)
+	case "new":
+		return newAgent(c, text)
+	case "agents":
+		v, err := settled(c)
+		if err == nil {
+			listAgents(v)
+		}
+		return err
+	case "folder":
+		p, err := filepath.Abs(text)
+		if err != nil {
+			return err
+		}
+		return c.post("folder", Request{Text: p}, nil)
+	case "models":
+		if err := c.post("reload", Request{}, nil); err != nil {
+			return err
+		}
+		v, err := c.state()
+		if err == nil {
+			listModels(v)
+		}
+		return err
+	case "get":
+		if text == "" {
+			v, err := c.state()
+			if err != nil {
+				return err
+			}
+			for _, s := range v.Suggest {
+				if s.Best {
+					text = s.Name
+				}
+			}
+			fmt.Printf("%s suits this computer.\n", text)
+		}
+		return wait(c, "model", "get", Request{Name: text})
+	case "engine":
+		return wait(c, "engine", "engine", Request{Name: text})
+	}
+	return nil
+}
+
+// wait starts a download and shows its progress.
+func wait(c Client, kind, path string, q Request) error {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+	ev, err := c.events(ctx)
+	if err != nil {
+		return err
+	}
+	if err := c.post(path, q, nil); err != nil {
+		return err
+	}
+	for e := range ev {
+		if e.Name != kind {
+			continue
+		}
+		switch e.Type {
+		case "progress":
+			if e.Total > 0 {
+				fmt.Printf("\r\033[K%s: %s of %s (%d%%)", e.Text, human(e.Done), human(e.Total), e.Done*100/e.Total)
+			}
+		case "failed":
+			fmt.Println()
+			return bad(e.Text)
+		case "ready":
+			fmt.Printf("\r\033[K%s is ready.\n", e.Text)
+			return nil
+		}
+	}
+	fmt.Println("\nThe download goes on in the background.")
+	return nil
+}
+
+func yes(in *bufio.Reader, q string) bool {
+	fmt.Print(q + " [Y/n] ")
+	s, err := in.ReadString('\n')
+	s = strings.ToLower(strings.TrimSpace(s))
+	return err == nil && (s == "" || strings.HasPrefix(s, "y") || strings.HasPrefix(s, "j"))
+}
+
+func setup(c Client) error {
+	in := bufio.NewReader(os.Stdin)
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	v, err := settled(c)
+	if err != nil {
+		return err
+	}
+	if !v.Engine {
+		fmt.Println("grai runs models with llama.cpp, fetched from that project's own releases.")
+		if yes(in, "Download it now?") {
+			if err := wait(c, "engine", "engine", Request{}); err != nil {
+				return err
+			}
+			v, _ = c.state()
+		}
+	}
+	for _, g := range v.GPUs {
+		fmt.Printf("Graphics card: %s, %d GB\n", g.Name, (g.MB+512)/1024)
+	}
+	if v.Engine && len(v.GPUs) == 0 {
+		fmt.Println("No graphics card found, so models run on the processor. If you have one, install its Vulkan driver.")
+	}
+	if len(v.Models) == 0 {
+		for _, s := range v.Suggest {
+			if s.Best && yes(in, fmt.Sprintf("Download %s (%.1f GB), which suits this computer?", s.Name, s.GB)) {
+				if err := wait(c, "model", "get", Request{Name: s.Name}); err != nil {
+					return err
+				}
+			}
+		}
+	} else {
+		fmt.Printf("Models found: %d. See them with: grai models\n", len(v.Models))
+	}
+	if len(desktopEnv()) > 0 {
+		if gnome() {
+			if yes(in, "Use Super+G to open and close the window?") {
+				if err := setHotkey(self); err != nil {
+					fmt.Println("That didn't work:", err)
+				}
+			}
+		} else {
+			fmt.Println(hotkeyHelp(self))
+		}
+		if yes(in, "Add grai to the applications menu?") {
+			if err := setLauncher(self); err != nil {
+				return err
+			}
+		}
+		if yes(in, "Start grai when you log in, so that it notices your drives?") {
+			if err := setAutostart(self); err != nil {
+				return err
+			}
+		}
+	}
+	fmt.Println("Done. Plug in a drive, or make an agent with: grai new NAME")
+	return nil
+}

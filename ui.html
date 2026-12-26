@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>grai</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 1h7l3 3v11H3z' fill='%232b5a8c'/%3E%3Cpath d='M5 9h2v2H5zm3 0h2v2H8zM5 12h2v2H5z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+/* Cold steel, with the two colours steel takes on when it is tempered:
+   blue for what is active, straw for what waits for the owner. */
+:root {
+  --steel: #d6dde0; --plate: #eef1f2; --ink: #16212a; --soft: #485861; --edge: #aebbc1;
+  --blue: #2b5a8c; --on-blue: #fff; --straw: #8a6212; --straw-bg: #f1e4c2; --empty: #c3cdd2;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --steel: #1b2429; --plate: #273239; --ink: #e4eaed; --soft: #a3b3bb; --edge: #43525a;
+  --blue: #86b5e0; --on-blue: #10202e; --straw: #e0bd6c; --straw-bg: #3d3520; --empty: #3a4850;
+} }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: grid; grid-template: "hub" auto "talk" minmax(0, 1fr) / minmax(0, 1fr);
+  background: var(--steel); color: var(--ink);
+  font: 16px/1.5 "Source Sans 3", "Source Sans Pro", "Cantarell", "Noto Sans", system-ui, sans-serif;
+}
+button, select, textarea, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.act { background: var(--blue); color: var(--on-blue); border: 0; border-radius: 3px; padding: 7px 14px; font-weight: 600; }
+.quiet { background: none; border: 1px solid var(--edge); border-radius: 3px; padding: 6px 13px; }
+.quiet:hover { border-color: var(--soft); }
+.link { background: none; border: 0; padding: 0; color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
+button:disabled { opacity: .5; cursor: default; }
+
+/* The hub: one card for each drive, four to a row like the ports of a hub. */
+#hub { grid-area: hub; padding: 12px 12px 10px; border-bottom: 1px solid var(--edge); max-height: 45vh; overflow: auto; }
+#cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.card {
+  position: relative; min-width: 0; padding: 8px 9px 9px; background: var(--plate); display: flex; flex-direction: column; gap: 4px;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); border-bottom: 3px solid var(--edge);
+}
+.card.on { border-bottom-color: var(--blue); }
+.card.asks { border-bottom-color: var(--straw); }
+.card.in { animation: slot .28s ease-out; }
+@keyframes slot { from { transform: translateY(-14px); } }
+@media (prefers-reduced-motion: reduce) { .card.in { animation: none; } }
+.card button { background: none; border: 0; padding: 0 12px 0 0; text-align: left; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.card button[aria-current=true] { color: var(--blue); }
+.card .wait { display: block; font-weight: 600; font-size: 13px; color: var(--straw); }
+.card .label { font-size: 13px; line-height: 1.25; color: var(--soft); overflow-wrap: anywhere; }
+.blocks { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; margin-top: auto; padding-top: 3px; }
+.blocks i { height: 5px; background: var(--empty); }
+.blocks i.full { background: var(--blue); }
+#hubline { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; font-size: 14px; color: var(--soft); }
+#cards:not(:empty) + #hubline { margin-top: 9px; }
+
+/* The conversation */
+#talk { grid-area: talk; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--plate); }
+#head { padding: 12px 16px 9px; border-bottom: 1px solid var(--edge); }
+#head h1 { margin: 0; font-size: 25px; line-height: 1.15; font-weight: 700; letter-spacing: -.01em; }
+#tools { display: flex; flex-wrap: wrap; gap: 5px 14px; align-items: center; margin-top: 5px; font-size: 14px; }
+#model { max-width: 220px; background: transparent; border: 0; border-bottom: 1px solid var(--edge); padding: 1px 0; }
+#model option { background: var(--plate); color: var(--ink); }
+#log { flex: 1; overflow-y: auto; padding: 14px 16px; }
+#log > * { max-width: 44rem; margin: 0 auto 13px; }
+.me { width: fit-content; max-width: min(85%, 36rem) !important; margin-right: max(0px, calc((100% - 44rem) / 2)) !important; background: var(--steel); padding: 7px 12px; border-radius: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.it { overflow-wrap: anywhere; }
+.it p { margin: 0 0 8px; white-space: pre-wrap; } .it p:last-child { margin: 0; }
+.it pre { margin: 0 0 8px; padding: 9px 11px; background: var(--steel); overflow-x: auto; font-size: 14px; line-height: 1.4; }
+.note { font-size: 14px; color: var(--soft); display: flex; gap: 9px; align-items: baseline; }
+.note.kept::before { content: ""; flex: none; width: 9px; height: 9px; background: var(--blue); }
+.note.bad { color: var(--straw); }
+.ask { background: var(--straw-bg); border-left: 4px solid var(--straw); padding: 12px 14px; }
+.ask h2 { margin: 0 0 4px; font-size: 18px; line-height: 1.3; }
+.ask p { margin: 0 0 8px; }
+.ask blockquote { margin: 0 0 10px; padding-left: 10px; border-left: 1px solid var(--straw); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 11em; overflow: auto; font-size: 15px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.plain h2 { font-size: 19px; margin: 0 0 4px; } .plain p { margin: 0 0 12px; max-width: 34rem; }
+.offer { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--edge); align-items: center; }
+.offer small { color: var(--soft); font-size: 14px; grid-column: 1; }
+.offer button { grid-area: 1 / 2 / 3 / 3; }
+progress { width: 100%; height: 8px; accent-color: var(--blue); }
+form#say { display: flex; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--edge); align-items: flex-end; }
+#text { flex: 1; min-width: 0; resize: none; max-height: 38vh; padding: 8px 10px; background: transparent; border: 1px solid var(--soft); border-radius: 3px; line-height: 1.4; }
+
+dialog { width: min(40rem, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 18px; border: 1px solid var(--edge); background: var(--plate); color: var(--ink); }
+dialog::backdrop { background: rgb(10 18 24 / .5); }
+dialog h2 { margin: 0 0 6px; font-size: 21px; line-height: 1.2; }
+dialog p { margin: 0 0 12px; }
+dialog textarea, dialog input, dialog select { width: 100%; padding: 8px 10px; background: var(--steel); border: 1px solid var(--edge); border-radius: 3px; margin-bottom: 12px; }
+dialog label { display: block; font-weight: 600; }
+dialog .err { color: var(--straw); font-weight: 600; }
+dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 16px; margin: 0 0 14px; }
+dialog dt { color: var(--soft); } dialog dd { margin: 0; overflow-wrap: anywhere; }
+
+@media (min-width: 800px) {
+  body { grid-template: "hub talk" minmax(0, 1fr) / 270px minmax(0, 1fr); }
+  #hub { border: 0; border-right: 1px solid var(--edge); max-height: none; }
+  #cards { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+<aside id="hub" aria-label="Drives"><div id="cards"></div><div id="hubline"></div></aside>
+<main id="talk">
+  <header id="head"><h1 id="who">grai</h1><div id="tools"></div></header>
+  <div id="log" role="log" aria-live="polite"></div>
+  <form id="say"><textarea id="text" rows="1" aria-label="Message"></textarea><button class="act" id="go">Send</button></form>
+</main>
+<dialog id="sheet"></dialog>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids.filter(k => k !== null && k !== undefined && k !== false));
+  return e;
+};
+const btn = (text, onclick, className = "quiet") => el("button", { type: "button", textContent: text, className, onclick });
+
+let left = "", token = "", S = null, cur = null, shown = null, live = null, liveText = "", known = new Set(), busy = new Set();
+
+async function api(path, body) {
+  const r = await fetch("/api/" + path, { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + token }, body: body && JSON.stringify(body) });
+  const v = await r.json();
+  if (!r.ok) throw new Error(v.error || "That didn't work.");
+  return v;
+}
+const attempt = f => async (...a) => { try { return await f(...a); } catch (e) { note(e.message, "bad"); } };
+
+const agent = id => S.agents.find(a => a.id === id);
+const drive = id => S.drives.find(d => d.id === id);
+const waits = a => a.status === "new" || a.status === "changed";
+const size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1048576 ? Math.round(n / 1048576) + " MB" : Math.ceil(n / 1024) + " KB";
+
+/* The hub */
+function drawHub() {
+  const cards = S.drives.map(d => {
+    const here = S.agents.filter(a => a.drive === d.id);
+    const c = el("div", { className: "card" });
+    if (here.some(a => a.id === cur)) c.classList.add("on");
+    if (here.some(waits)) c.classList.add("asks");
+    if (!known.has(d.id)) c.classList.add("in");
+    for (const a of here) {
+      const b = el("button", { type: "button", textContent: a.title, onclick: () => choose(a.id) },
+        waits(a) && el("span", { className: "wait", textContent: "waiting" }),
+        a.status === "allowed" && a.unread > 0 && el("span", { className: "wait", textContent: a.unread === 1 ? "1 message" : a.unread + " messages" }));
+      b.setAttribute("aria-current", a.id === cur);
+      c.append(b);
+    }
+    if (!here.length) c.append(d.blank ? el("span", { className: "label", textContent: "Not formatted yet" })
+      : btn("Make an agent here", () => newAgent(d.id), "link"));
+    c.append(el("span", { className: "label", textContent: d.label }));
+    if (d.dev && d.size) {
+      const full = Math.min(16, Math.ceil((d.size - d.free) / d.size * 16));
+      const m = el("div", { className: "blocks", title: size(d.free) + " free of " + size(d.size) });
+      m.setAttribute("role", "img");
+      m.setAttribute("aria-label", m.title);
+      for (let i = 0; i < 16; i++) m.append(el("i", { className: i < full ? "full" : "" }));
+      c.append(m);
+    }
+    return c;
+  });
+  known = new Set(S.drives.map(d => d.id));
+  $("cards").replaceChildren(...cards);
+  const w = S.agents.filter(waits);
+  $("hubline").replaceChildren(...[
+    !S.drives.some(d => d.dev) && el("span", { textContent: "No drive is plugged in." }),
+    w.length > 1 && btn("Allow all " + w.length + " agents", () => allowAll(w), "link"),
+    btn("Make an agent", () => newAgent(), "link"),
+  ].filter(Boolean));
+}
+
+const allowAll = w => sheet(s => {
+  s.append(el("h2", { textContent: "Allow all " + w.length + " agents here?" }),
+    el("p", { textContent: "Each one's instructions will be given to a model on this computer. Say yes if these drives are yours." }));
+  for (const a of w) s.append(el("details", {}, el("summary", { textContent: a.title + ", on " + drive(a.drive).label }), el("p", { textContent: a.instructions, style: "white-space:pre-wrap" })));
+  s.append(el("div", { className: "row", style: "margin-top:14px" }, btn("Allow all", async () => {
+    for (const a of w) await api("allow", { agent: a.id, yes: true });
+    s.close();
+  }, "act"), btn("Not now", () => s.close())));
+});
+
+/* The conversation */
+async function choose(id) {
+  cur = id; left = ""; shown = null;
+  await draw();
+  $("text").focus();
+}
+
+function drawHead() {
+  const a = agent(cur), t = $("tools");
+  $("who").textContent = a ? a.title : "No agent";
+  document.title = a ? a.title : "grai";
+  const now = a ? a.model : S.default;
+  const m = el("select", { id: "model", title: "Model", onchange: attempt(async () => { await api("model", { agent: cur || "", name: m.value }); note("Now using " + m.value + ". The conversation goes on."); }) },
+    ...S.models.map(x => el("option", { value: x.name, textContent: x.name, selected: x.name === now })));
+  m.setAttribute("aria-label", "Model");
+  const ok = a && a.status === "allowed";
+  t.replaceChildren(...[
+    S.models.length > 0 && m,
+    ok && (a.prefers || [])[0] !== now && now && btn("Save as " + a.title + "'s preference", attempt(async () => { await api("prefer", { agent: cur }); note("Saved as " + a.title + "'s preference.", "kept"); }), "link"),
+    ok && btn("Memory", () => edit("memory", "What " + a.title + " remembers", "One fact on each line works well. You can change anything."), "link"),
+    ok && btn("Instructions", () => edit("instructions", "Who " + a.title + " is", "Keep it short, because small models read little at once."), "link"),
+    a && btn("Drive", () => about(drive(a.drive)), "link"),
+    btn("Models", models, "link"),
+  ].filter(Boolean));
+}
+
+function render(text) {
+  const box = el("div", { className: "it" });
+  text.split(/^ *```.*$/m).forEach((part, i) => {
+    if (i % 2) { box.append(el("pre", { textContent: part.replace(/^\n|\n$/g, "") })); return; }
+    for (const para of part.split(/\n{2,}/)) {
+      if (!para.trim()) continue;
+      const p = el("p");
+      para.trim().replace(/^#{1,6} +(.*)$/gm, "**$1**").replace(/^( *)[*-] +/gm, "$1• ").split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/).forEach((s, j) =>
+        p.append(j % 2 ? el(s[0] === "`" ? "code" : "strong", { textContent: s[0] === "`" ? s.slice(1, -1) : s.slice(2, -2) }) : s));
+      box.append(p);
+    }
+  });
+  return box;
+}
+
+const atEnd = () => $("log").scrollHeight - $("log").scrollTop - $("log").clientHeight < 60;
+function put(e, before) {
+  const stick = atEnd();
+  before ? $("log").insertBefore(e, before) : $("log").append(e);
+  if (stick) $("log").scrollTop = $("log").scrollHeight;
+  return e;
+}
+const note = (text, kind = "", undo) => put(el("div", { className: "note " + kind }, el("span", { textContent: text }),
+  undo && el("button", { type: "button", className: "link", textContent: "Undo", id: "u" + undo, onclick: attempt(() => api("undo", { id: undo })) })));
+
+let status = null;
+function setStatus(text) {
+  if (status) status.remove();
+  status = text ? put(el("div", { className: "note", textContent: text })) : null;
+}
+
+async function draw() {
+  drawHub();
+  if (cur && !agent(cur)) { left = $("who").textContent; cur = null; shown = null; }
+  // After an agent leaves, nobody takes its place unasked. Otherwise the next
+  // message could reach the wrong one.
+  if (!cur && !left) {
+    const ok = S.agents.filter(a => a.status === "allowed");
+    const next = ok.find(a => a.id === S.last) || ok[0] || S.agents.find(waits);
+    if (next) { cur = next.id; shown = null; drawHub(); }
+  }
+  drawHead();
+  const a = agent(cur), ok = !a || a.status === "allowed";
+  const ready = S.engine || S.models.some(m => m.source === "server");
+  $("say").hidden = !ok || !ready || !S.models.length;
+  $("text").placeholder = a ? "Write to " + a.title : "Write something";
+  $("go").textContent = busy.has(cur || "") ? "Stop" : "Send";
+  const key = (cur || "") + (a ? a.status : "") + $("say").hidden;
+  if (shown !== key) {
+    shown = key; live = null; status = null;
+    $("log").replaceChildren();
+    if (!ready || !S.models.length) { setupPage(); return; }
+    if (a && !ok) { permission(a); return; }
+    const id = cur, ms = await api("messages", { agent: cur || "" }).catch(e => { note(e.message, "bad"); return []; });
+    if (id !== cur || shown !== key) return;
+    if (!a && !ms.length) put(el("div", { className: "plain" }, el("h2", { textContent: left ? left + " has left with the drive" : "Plug in a drive to meet your agent" }),
+      el("p", { textContent: "You can also just write. Without an agent there is no memory, so this conversation will be forgotten." }), btn("Make an agent", () => newAgent())));
+    for (const m of ms) put(m.mine ? el("div", { className: "me", textContent: m.text, title: m.time }) : Object.assign(render(m.text), { title: m.time }));
+    if (a && a.model_note) note(a.model_note);
+    if (S.remote && S.models.find(m => m.name === (a ? a.model : S.default) && m.source === "server")) note("This model runs on " + S.remote + ". What you write" + (a ? ", and " + a.title + "'s instructions and memory, are" : " is") + " sent there.", "bad");
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+  asks(a);
+  jobs();
+}
+
+function permission(a) {
+  const d = drive(a.drive);
+  put(el("div", { className: "ask" },
+    el("h2", { textContent: "Allow " + a.title + " here?" }),
+    el("p", { textContent: a.status === "changed" ? a.title + "'s instructions have changed since you allowed them on this computer. They now say:"
+      : d.label + " holds an agent called " + a.title + ". Its instructions will be given to a model on this computer:" }),
+    el("blockquote", { textContent: a.instructions }),
+    a.model_note && el("p", { textContent: a.model_note + (a.model ? " " + a.model + " will be used." : "") }),
+    el("div", { className: "row" }, btn("Allow " + a.title, attempt(() => api("allow", { agent: a.id, yes: true })), "act"),
+      btn("Not now", attempt(async () => { await api("allow", { agent: a.id, yes: false }); cur = null; shown = null; await refresh(); })))));
+  if (a.status === "declined") $("log").firstChild.querySelector("p").textContent = "You said not now. You can still change your mind:";
+}
+
+function asks(a) {
+  document.querySelectorAll(".ask.now").forEach(e => e.remove());
+  if (a && a.status === "allowed" && a.task_status === "ask") put(el("div", { className: "ask now" },
+    el("h2", { textContent: "Let " + a.title + " run tasks on a schedule here?" }),
+    ...a.tasks.flatMap(t => [el("p", { textContent: t.when[0].toUpperCase() + t.when.slice(1) + ":" }), el("blockquote", { textContent: t.text })]),
+    el("div", { className: "row" }, btn("Allow tasks", attempt(() => api("tasks", { agent: a.id, yes: true })), "act"), btn("Don't run them here", attempt(() => api("tasks", { agent: a.id, yes: false }))))));
+  for (const p of S.pending || []) put(el("div", { className: "ask now" },
+    el("h2", { textContent: p.from + " wants to leave a message for " + p.to }), el("blockquote", { textContent: p.text }),
+    el("div", { className: "row" }, ...p.choices.map(c => btn("Deliver" + (p.choices.length > 1 && agent(c) ? " to " + drive(agent(c).drive).label : " it"), attempt(() => api("send", { id: p.id, agent: c })), "act")),
+      btn("Discard it", attempt(() => api("send", { id: p.id }))))));
+}
+
+/* First steps */
+function setupPage() {
+  const p = el("div", { className: "plain" });
+  if (!S.engine) {
+    p.append(el("h2", { textContent: "First, the engine" }),
+      el("p", { textContent: "grai runs models with llama.cpp, a free program that uses your graphics card if there is one. It comes from the project's own releases." }),
+      btn("Download the engine", attempt(() => api("engine", {})), "act"));
+  } else {
+    p.append(el("h2", { textContent: "Now choose a model" }), el("p", { textContent: S.gpus && S.gpus.length ? "Your graphics card: " + S.gpus.map(g => g.name + ", " + Math.round(g.mb / 1024) + " GB").join("; ") + "." : "No graphics card was found, so a small model is the best start." }), ...offers());
+  }
+  put(p); jobs();
+}
+const offers = () => S.suggest.map(s => el("div", { className: "offer" }, el("strong", { textContent: s.name + ", " + s.gb + " GB" }),
+  el("small", { textContent: s.about + (s.best ? ". Suits this computer." : "") }),
+  btn("Download", attempt(async () => { await api("get", { name: s.name }); $("sheet").close(); }), s.best ? "act" : "quiet")));
+
+function jobs() {
+  for (const j of S.jobs) progress(j);
+  document.querySelectorAll("[data-job]").forEach(e => { if (!S.jobs.some(j => j.name === e.dataset.job)) e.remove(); });
+}
+function progress(j) {
+  let e = document.querySelector("[data-job=" + j.name + "]");
+  if (!e) { e = put(el("div", {}, el("div"), el("progress"))); e.dataset.job = j.name; }
+  e.firstChild.textContent = j.text + (j.total ? ": " + size(j.done || 0) + " of " + size(j.total) : "");
+  if (j.total) { e.lastChild.max = j.total; e.lastChild.value = j.done || 0; }
+}
+
+/* Sheets */
+function sheet(fill) {
+  const s = $("sheet");
+  s.replaceChildren(); fill(s);
+  if (!s.open) s.showModal();
+}
+const failed = (s, e) => { (s.querySelector(".err") || s.insertBefore(el("p", { className: "err" }), s.lastChild)).textContent = e.message; };
+
+async function edit(name, title, help) {
+  const id = cur, before = await api("read", { agent: id, name });
+  sheet(s => {
+    const t = el("textarea", { value: before, rows: 14 });
+    t.setAttribute("aria-label", title);
+    s.append(el("h2", { textContent: title }), el("p", { textContent: help }), t, el("div", { className: "row" },
+      btn("Save changes", async () => { try { await api("write", { agent: id, name, before, text: t.value }); s.close(); note("Changes saved.", "kept"); } catch (e) { failed(s, e); } }, "act"), btn("Cancel", () => s.close())));
+  });
+}
+
+function about(d) {
+  sheet(s => {
+    const rows = [["Kind", d.fram ? d.kind + ", F-RAM" : d.kind], d.dev && ["Space", size(d.free) + " free of " + size(d.size)], d.port && ["USB port", d.port],
+      ["Folder", d.dir], d.saves && ["Saved from here", d.saves.toLocaleString("en") + " times"], d.readonly && ["Writing", "Write-protected, so nothing new is remembered"]].filter(Boolean);
+    s.append(el("h2", { textContent: d.label }), el("dl", {}, ...rows.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })])));
+    const link = (t, name) => btn(t, async () => { try { await api("link", { name }); } catch (e) { failed(s, e); } }, "link");
+    if (d.fram) s.append(el("p", {}, "F-RAM keeps data without power and isn't worn down by an agent that rewrites its memory after every exchange. " +
+      (d.kind === "Kaltstahl" ? "This drive's memory is rated for a trillion write cycles, and to hold its data for over 200 years at 35 °C. " : ""), link("How F-RAM works", "fram")));
+    else if (d.dev) s.append(el("p", {}, "Any drive works. An agent's memory is small, rewritten after every exchange and meant to last, which is what F-RAM drives are made for. ", link("About F-RAM drives", "kaltstahl")));
+    else s.append(el("p", { textContent: "This agent lives in a folder on this computer. Copy the folder “agents” to a drive to take it with you." }));
+    s.append(el("p", { textContent: d.dev ? "Everything is saved as you go. When no answer is being written, you can pull the drive out." : "" }),
+      el("div", { className: "row" }, btn("Close", () => s.close(), "act"), cur && btn("Empty the conversation", async () => { try { await api("clear", { agent: cur }); s.close(); } catch (e) { failed(s, e); } })));
+  });
+}
+
+function models() {
+  sheet(s => {
+    const f = el("input", { placeholder: "owner/repo from Hugging Face" });
+    f.setAttribute("aria-label", "Hugging Face repository");
+    const think = el("input", { type: "checkbox", checked: S.thinking, style: "width:auto;margin:0 8px 0 0", onchange: () => api("thinking", { yes: think.checked }) });
+    s.append(el("h2", { textContent: "Models" }),
+      el("p", { textContent: S.on_cpu ? "The graphics card couldn't be used, so the model runs on the processor." : S.gpus && S.gpus.length ? "Running on " + S.gpus.map(g => g.name).join(" and ") + "." : "Running on the processor. No graphics card was found." }),
+      el("label", { style: "font-weight:400;margin-bottom:12px" }, think, "Let models think before they answer. Slower, sometimes better."),
+      ...offers(), el("div", { className: "offer", style: "display:block" }, el("label", {}, "Any other GGUF model", f)),
+      el("div", { className: "row" }, btn("Download it", async () => { try { await api("get", { name: f.value.trim() }); s.close(); } catch (e) { failed(s, e); } }), btn("Close", () => s.close())));
+  });
+}
+
+function newAgent(on) {
+  sheet(s => {
+    const name = el("input", { maxLength: 40, required: true }), text = el("textarea", { rows: 5, placeholder: "You are Maxfield, a patient gardener. Answer briefly." });
+    const places = S.drives.filter(d => !d.blank && !d.readonly && d.label !== "This computer");
+    const where = el("select", {}, ...places.map(d => el("option", { value: d.id, textContent: d.label, selected: d.id === on })), el("option", { value: "", textContent: "This computer" }));
+    s.append(el("h2", { textContent: "Make an agent" }), el("label", {}, "Name", name), el("label", {}, "Who it is and how it should behave", text), el("label", {}, "Where it lives", where),
+      el("div", { className: "row" }, btn("Make the agent", async () => {
+        try { cur = await api("new", { name: name.value, text: text.value, drive: where.value }); shown = null; S = await api("state"); s.close(); draw(); } catch (e) { failed(s, e); }
+      }, "act"), btn("Cancel", () => s.close())));
+    setTimeout(() => name.focus());
+  });
+}
+
+/* Writing */
+$("say").onsubmit = attempt(async e => {
+  e.preventDefault();
+  if (busy.has(cur || "")) return api("stop", { agent: cur || "" });
+  const text = $("text").value.trim();
+  if (!text) return;
+  $("text").value = ""; grow();
+  try { await api("chat", { agent: cur || "", text }); } catch (x) { $("text").value = text; grow(); throw x; }
+});
+const grow = () => { $("text").style.height = "auto"; $("text").style.height = $("text").scrollHeight + 2 + "px"; };
+$("text").oninput = grow;
+$("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("say").requestSubmit(); } };
+
+/* Events */
+let refreshing = false, again = false;
+async function refresh() {
+  if (refreshing) { again = true; return; }
+  refreshing = true;
+  try { do { again = false; S = await api("state"); busy = new Set(S.running); await draw(); } while (again); } finally { refreshing = false; }
+}
+
+function on(e) {
+  if (e.type === "state") return refresh();
+  if (e.type === "arrived") { if (left) shown = null; left = ""; return refresh(); }
+  if (e.type === "progress") return S && progress(e);
+  if (e.type === "failed") { document.querySelector("[data-job=" + e.name + "]")?.remove(); return note(e.text, "bad"); }
+  if (e.type === "ready") return note(e.text + " is ready.", "kept");
+  if (e.type === "user") busy.add(e.agent);
+  if (e.type === "done") { busy.delete(e.agent); refresh(); }
+  if (e.type === "gone") {
+    if (e.agent === cur) { left = e.name; cur = null; shown = null; live = null; }
+    return refresh();
+  }
+  if (e.agent !== (cur || "")) return;
+  switch (e.type) {
+    case "user": put(el("div", { className: "me", textContent: e.text })); live = null; liveText = ""; $("go").textContent = "Stop"; $("log").scrollTop = $("log").scrollHeight; setStatus("…"); break;
+    case "thinking": if (!status || status.textContent !== "Thinking…") setStatus("Thinking…"); break;
+    case "loading": case "waiting": case "status": setStatus(e.text.replace(/\.$/, "") + "…"); break;
+    case "delta": {
+      setStatus(); liveText += e.text;
+      const stick = atEnd(), next = render(liveText);
+      if (live) live.replaceWith(next); else put(next);
+      live = next;
+      if (stick) $("log").scrollTop = $("log").scrollHeight;
+      break;
+    }
+    case "speed": if (live && e.speed) live.title = e.speed.toFixed(0) + " tokens per second"; break;
+    case "action": note(e.text, "kept", e.undo); break;
+    case "undone": { const u = $("u" + e.undo); if (u) u.replaceWith("Undone"); break; }
+    case "notice": case "error": setStatus(); note(e.text, "bad"); break;
+    case "cleared": shown = null; refresh(); break;
+    case "done": setStatus(); live = null; liveText = ""; $("go").textContent = "Send"; break;
+  }
+}
+
+async function listen() {
+  for (;;) {
+    try {
+      const r = await fetch("/api/events", { headers: { Authorization: "Bearer " + token } });
+      if (r.status === 401) throw new Error("expired");
+      const rd = r.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = "";
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (done) break;
+        buf += value;
+        const parts = buf.split("\n\n");
+        buf = parts.pop();
+        for (const p of parts) if (p.startsWith("data: ")) on(JSON.parse(p.slice(6)));
+      }
+    } catch (e) { /* the background process stopped or restarted */ }
+    shown = null; live = null; cur = null;
+    $("log").replaceChildren(); $("cards").replaceChildren(); $("say").hidden = true;
+    note("grai isn't running. Close this window and open it again.", "bad");
+    await new Promise(f => setTimeout(f, 1500));
+  }
+}
+
+(async () => {
+  const ticket = location.hash.slice(1);
+  history.replaceState(null, "", "/");
+  try {
+    if (ticket) token = (await api("login", { ticket })).token;
+  } catch (e) { note(e.message, "bad"); }
+  try { if (token) sessionStorage.setItem("t", token); else token = sessionStorage.getItem("t") || ""; } catch (e) {}
+  if (!token) { $("say").hidden = true; if (!ticket) note("Open this window with: grai window", "bad"); return; }
+  $("text").focus();
+  listen();
+})();
+</script>
+</body>
+</html>

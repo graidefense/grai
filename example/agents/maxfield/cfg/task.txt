@@ -1,0 +1,1 @@
+Write one line about what to do in the garden today, given the date and what you remember.

@@ -1,0 +1,8 @@
+# Preferences only. An app may ignore any line.
+
+# Models that worked well, best first
+model: gemma4:12b
+model: gemma4:e4b
+
+# Monday to Saturday at 08:07
+schedule: 7 8 * * 1-6  task.txt

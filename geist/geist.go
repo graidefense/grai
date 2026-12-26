@@ -1,0 +1,378 @@
+// Package geist reads and writes the geist layout: a plain-text home for an
+// AI agent on a drive you own. See geist.md at the top of this repository.
+//
+// The package only touches files. It never runs anything, never uses the
+// network and never follows a link out of the drive.
+package geist
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// MaxFile is the most we read from any one file. Agent files are small, and
+// a stranger's drive should not be able to fill the computer's memory.
+const MaxFile = 1 << 20
+
+const tmpPrefix = ".geist-new-"
+
+var (
+	ErrFull     = errors.New("the drive is full, so nothing was changed")
+	ErrReadOnly = errors.New("the drive is write-protected, so nothing was changed")
+	ErrName     = errors.New("that name can't be used for a file")
+)
+
+// Drive is a folder that holds agents. All access goes through os.Root, so a
+// symbolic link on the drive can't lead to files elsewhere on the computer.
+type Drive struct {
+	Path string
+	root *os.Root
+}
+
+func Open(dir string) (*Drive, error) {
+	r, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	return &Drive{Path: dir, root: r}, nil
+}
+
+func (d *Drive) Close() error { return d.root.Close() }
+
+// Read returns a regular file as text. Links, devices and pipes are refused.
+func (d *Drive) Read(name string) (string, error) {
+	st, err := d.root.Lstat(name)
+	if err != nil {
+		return "", err
+	}
+	if !st.Mode().IsRegular() {
+		return "", fmt.Errorf("%s is not an ordinary file", name)
+	}
+	f, err := d.root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, MaxFile))
+	if err != nil {
+		return "", err
+	}
+	s := strings.TrimPrefix(string(b), "\ufeff")
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return strings.ToValidUTF8(s, "\ufffd"), nil
+}
+
+func (d *Drive) Exists(name string) bool {
+	st, err := d.root.Lstat(name)
+	return err == nil && st.Mode().IsRegular()
+}
+
+// Write replaces a file safely. The new version is written completely and
+// forced onto the drive before it takes the old one's name, so pulling the
+// drive out leaves either the old file or the new one. When Write returns
+// nil, the data is on the drive.
+func (d *Drive) Write(name, text string) error {
+	dir := path.Dir(name)
+	if st, err := d.root.Lstat(name); err == nil && !st.Mode().IsRegular() {
+		return fmt.Errorf("%s is not an ordinary file", name)
+	}
+	tmp := path.Join(dir, tmpPrefix+path.Base(name))
+	d.root.Remove(tmp)
+	f, err := d.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return friendly(err)
+	}
+	_, err = io.WriteString(f, text)
+	if err == nil {
+		err = f.Sync()
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err == nil {
+		err = d.root.Rename(tmp, name)
+	}
+	if err != nil {
+		d.root.Remove(tmp)
+		return friendly(err)
+	}
+	return friendly(d.sync(dir))
+}
+
+func (d *Drive) Remove(name string) error {
+	if err := d.root.Remove(name); err != nil {
+		return friendly(err)
+	}
+	return friendly(d.sync(path.Dir(name)))
+}
+
+func (d *Drive) sync(dir string) error {
+	f, err := d.root.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := f.Sync(); err != nil && !errors.Is(err, syscall.EINVAL) {
+		return err
+	}
+	return nil
+}
+
+func friendly(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, syscall.ENOSPC):
+		return ErrFull
+	case errors.Is(err, syscall.EROFS):
+		return ErrReadOnly
+	}
+	return err
+}
+
+func (d *Drive) names(dir string, wantDir bool) []string {
+	f, err := d.root.OpenFile(dir, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	ents, _ := f.ReadDir(1000)
+	var out []string
+	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		if wantDir && e.IsDir() || !wantDir && e.Type().IsRegular() {
+			out = append(out, e.Name())
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Agents lists the agents on the drive. Only cfg/system.txt is required.
+func (d *Drive) Agents() []*Agent {
+	var out []*Agent
+	for _, n := range d.names("agents", true) {
+		a := d.Agent(n)
+		if d.Exists(a.p("cfg/system.txt")) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func (d *Drive) Agent(name string) *Agent { return &Agent{Name: name, d: d} }
+
+// Agent is one folder in agents/. The folder name is the agent's name.
+type Agent struct {
+	Name string
+	d    *Drive
+}
+
+func (a *Agent) p(name string) string { return "agents/" + a.Name + "/" + name }
+
+// Title is the name as people write it: Maxfield.
+func (a *Agent) Title() string {
+	r, n := utf8.DecodeRuneInString(a.Name)
+	return string(unicode.ToUpper(r)) + a.Name[n:]
+}
+
+func (a *Agent) read(name string) string {
+	s, _ := a.d.Read(a.p(name))
+	return strings.TrimSpace(s)
+}
+
+func (a *Agent) System() string { return a.read("cfg/system.txt") }
+func (a *Agent) Chat() string   { return a.read("cfg/chat.txt") }
+func (a *Agent) Memory() string { return a.read("mem/memory.txt") }
+func (a *Agent) Prefs() Prefs   { return ParsePrefs(a.read("cfg/prefs.txt")) }
+
+// Cfg reads any file in cfg/, such as a task file named in prefs.txt.
+func (a *Agent) Cfg(name string) (string, error) {
+	if !plainName(name) {
+		return "", ErrName
+	}
+	return a.d.Read(a.p("cfg/" + name))
+}
+
+// SetCfg writes a file in cfg/. Only call it when the owner asked for it.
+func (a *Agent) SetCfg(name, text string) error {
+	if !plainName(name) {
+		return ErrName
+	}
+	return a.write("cfg", name, text)
+}
+
+func (a *Agent) write(dir, name, text string) error {
+	if err := a.d.root.MkdirAll(a.p(dir), 0o755); err != nil {
+		return friendly(err)
+	}
+	return a.d.Write(a.p(dir+"/"+name), text)
+}
+
+// MemFiles lists the files the agent keeps beside memory.txt.
+func (a *Agent) MemFiles() []string {
+	var out []string
+	for _, n := range a.d.names(a.p("mem"), false) {
+		if n != "memory.txt" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// ReadMem and WriteMem are limited to mem/, the agent's own place.
+func (a *Agent) ReadMem(name string) (string, error) {
+	if !plainName(name) {
+		return "", ErrName
+	}
+	return a.d.Read(a.p("mem/" + name))
+}
+
+func (a *Agent) WriteMem(name, text string) error {
+	if !plainName(name) {
+		return ErrName
+	}
+	return a.write("mem", name, text)
+}
+
+func (a *Agent) RemoveMem(name string) error {
+	if !plainName(name) {
+		return ErrName
+	}
+	return a.d.Remove(a.p("mem/" + name))
+}
+
+// Message is one file in inbox/. A file that is there is unread.
+type Message struct{ File, Text string }
+
+func (a *Agent) Inbox() []Message {
+	var out []Message
+	for _, n := range a.d.names(a.p("inbox"), false) {
+		if s, err := a.d.Read(a.p("inbox/" + n)); err == nil {
+			out = append(out, Message{n, strings.TrimSpace(s)})
+		}
+		if len(out) == 50 {
+			break
+		}
+	}
+	return out
+}
+
+// Done removes a message the agent has dealt with.
+func (a *Agent) Done(file string) error {
+	if strings.ContainsAny(file, "/\x00") || strings.HasPrefix(file, ".") {
+		return ErrName
+	}
+	return a.d.Remove(a.p("inbox/" + file))
+}
+
+// Leave puts a message in the agent's inbox under a name nobody uses yet.
+func (a *Agent) Leave(from, text string, now time.Time) error {
+	base := now.Format("2006-01-02-1504") + "-from-" + SafeName(from)
+	name := base + ".txt"
+	for i := 2; a.d.Exists(a.p("inbox/" + name)); i++ {
+		name = fmt.Sprintf("%s-%d.txt", base, i)
+	}
+	return a.write("inbox", name, "From: "+from+"\n\n"+strings.TrimSpace(text)+"\n")
+}
+
+// plainName accepts names that work on every file system, FAT included.
+func plainName(n string) bool {
+	return n != "" && len(n) <= 120 && n == SafeName(n)
+}
+
+// SafeName turns any text into a file name that works on every file system.
+func SafeName(s string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(s) {
+		switch {
+		case unicode.IsLetter(r), unicode.IsDigit(r), r == '-', r == '_', r == '.', r == ' ':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('-')
+		}
+	}
+	return strings.Trim(b.String(), " .")
+}
+
+// New creates an agent with everything switched on. The owner can delete
+// history.txt or any other optional file to switch that part off.
+func (d *Drive) New(name, instructions, model string) (*Agent, error) {
+	name = SafeName(strings.ToLower(name))
+	if name == "" || len(name) > 60 {
+		return nil, ErrName
+	}
+	a := d.Agent(name)
+	if _, err := d.root.Lstat("agents/" + name); err == nil {
+		return nil, fmt.Errorf("there is already an agent called %s here", a.Title())
+	}
+	if !d.Exists("README.txt") {
+		if err := d.Write("README.txt", readme); err != nil {
+			return nil, err
+		}
+	}
+	prefs := "# Preferences only. An app may ignore any line.\n"
+	if model != "" {
+		prefs += "\n# Models that worked well, best first\nmodel: " + oneLine(model) + "\n"
+	}
+	if strings.TrimSpace(instructions) == "" {
+		instructions = "You are " + a.Title() + ", a helpful, honest companion. Answer briefly and plainly. Say so when you don't know something."
+	}
+	for _, f := range [][3]string{
+		{"mem", "memory.txt", ""},
+		{"cfg", "prefs.txt", prefs},
+		{".", "history.txt", "# max 32 KB\n"},
+		{"cfg", "system.txt", strings.TrimSpace(instructions) + "\n"}, // last: it makes the agent exist
+	} {
+		if err := a.write(f[0], f[1], f[2]); err != nil {
+			d.root.RemoveAll("agents/" + name)
+			return nil, err
+		}
+	}
+	return a, friendly(d.root.MkdirAll(a.p("inbox"), 0o755))
+}
+
+const readme = `This drive holds one or more AI agents.
+
+An agent is a folder in agents/. The folder name is the agent's name.
+Everything is plain text. You can read and change all of it.
+
+  cfg/system.txt   who the agent is (written by you)
+  cfg/prefs.txt    preferences, such as models that worked well
+  mem/             what the agent remembers (written by the agent)
+  inbox/           messages for the agent: leave a text file here
+  history.txt      the recent conversation; delete it to keep none
+
+To talk to an agent, plug the drive into a computer with an app that
+knows the geist layout. The layout is in the public domain:
+https://github.com/machdyne/grai
+
+There are no passwords here, and there should never be any. Whoever
+finds this drive can read it.
+`
+
+// Used adds up the size of the layout's own files.
+func (d *Drive) Used() (n int64) {
+	fs.WalkDir(d.root.FS(), "agents", func(_ string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return fs.SkipDir
+		}
+		if i, err := e.Info(); err == nil && i.Mode().IsRegular() {
+			n += i.Size()
+		}
+		return nil
+	})
+	return
+}

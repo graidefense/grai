@@ -1,0 +1,35 @@
+# Drives
+
+Any mounted USB drive or memory card works, and so does a folder (`grai folder PATH`). grai looks for `agents/` at the top of it.
+
+## Kaltstahl and FERRIT
+
+They appear as ordinary USB drives. Most desktops mount them. Where nothing does, grai asks `udisksctl` to, which needs no root.
+
+If grai shows "Not formatted yet", give the drive a file system. **This erases it.** Find its name with `lsblk -o NAME,SIZE,VENDOR,LABEL` (the vendor is Machdyne), then:
+
+```
+sudo mkfs.vfat -I -s 1 -r 112 -n KALT1 /dev/sdX
+```
+
+`-r 112` keeps the table of contents small, which leaves more of the 256 KB for the agent. Use another name for each drive: that is how you will tell them apart.
+
+A fully used history takes 32 KB, and room for a second copy is needed while it is being replaced. Count on about 50 KB for an agent that has been used for a while.
+
+## Several drives on a hub
+
+- Drives with the same name are shown with their USB port, for example "KALTSTAHL (port 1-4.3)".
+- Each agent needs your permission once. "Allow all" lets in a whole hub, after showing who is there.
+- An agent never takes over a conversation unasked. If you unplug the one you are talking to, nobody replaces it until you choose.
+- One model answers at a time. If two agents use different models, switching takes as long as loading does, so giving them the same model is faster.
+- Tasks that fall due together run one after another.
+
+Use a hub with its own power supply if drives drop out.
+
+## The write-protect jumper
+
+Kaltstahl has a solder jumper that makes the memory read-only. grai then talks to the agent as usual, says that nothing is being saved, and changes nothing. That suits an agent that should always start the same way.
+
+## Removing a drive
+
+Everything is on the drive when the answer is finished, so you can pull it out. If you prefer to eject it first, you can: grai doesn't hold the drive open.
