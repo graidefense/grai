@@ -112,7 +112,9 @@ func (w *window) open() (string, error) {
 		"--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions", "--disable-background-networking",
 		// Browsers talk to their makers in the background. This one holds
 		// private conversations, so it can reach this computer and nothing else.
-		"--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"}
+		// Everything else is sent to a proxy that doesn't exist. (The more
+		// direct --host-resolver-rules makes Chromium show a warning.)
+		"--proxy-server=socks5://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1"}
 	args = append(args, strings.Fields(os.Getenv("GRAI_BROWSER_ARGS"))...)
 	c := exec.Command(bin, args...)
 	c.Env = w.environ()

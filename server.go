@@ -167,6 +167,16 @@ func (a *App) view() View {
 		Suggest: suggestions(a.gpus), Pending: a.pending, Thinking: a.cfg.Thinking,
 		Agents: []AgentInfo{}, Drives: []Drive{}, Jobs: []Event{}, Running: []string{}, Queued: map[string]string{}}
 	v.OnCPU = a.engine.onCPU
+	// Empty lists, not null: the window counts on them.
+	if v.Models == nil {
+		v.Models = []Model{}
+	}
+	if v.GPUs == nil {
+		v.GPUs = []GPU{}
+	}
+	if v.Pending == nil {
+		v.Pending = []Pending{}
+	}
 	v.Default, _ = a.chooseModel(nil)
 	if a.cfg.Server != "" && remote(a.cfg.Server) {
 		v.Remote = a.cfg.Server

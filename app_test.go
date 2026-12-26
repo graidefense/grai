@@ -673,6 +673,15 @@ func TestUnpluggedWhileAnswering(t *testing.T) {
 	}
 }
 
+func TestAFreshStartHasNoNulls(t *testing.T) {
+	a := setupApp(t, &model{})
+	a.models = nil
+	b, _ := json.Marshal(a.view())
+	if strings.Contains(string(b), "null") {
+		t.Fatal(string(b))
+	}
+}
+
 func TestServerKeepsOthersOut(t *testing.T) {
 	a := setupApp(t, &model{})
 	s := &server{app: a, token: "secret", host: "127.0.0.1:4724", tickets: map[string]time.Time{}}
