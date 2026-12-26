@@ -91,6 +91,11 @@ type App struct {
 	toolless map[string]bool // models on a server that turned out not to call tools
 	blanks   []Drive
 
+	ollama     string          // the model Ollama holds for us
+	ollamaSeen map[string]bool // agents it has read
+	ollamaOnly map[string]bool // models that llama.cpp can't load
+	ollamaUp   bool
+
 	turn   chan struct{} // one answer at a time: there is one engine
 	engine Engine
 	subs   map[chan Event]bool
@@ -107,7 +112,7 @@ func newApp() (*App, error) {
 		cfg: cfg, st: loadState(), drives: map[string]Drive{}, agents: map[string]*AgentInfo{},
 		declined: map[string]string{}, busyScan: map[string]time.Time{}, mem: map[string][]geist.Line{},
 		undos: map[string]undo{}, running: map[string]context.CancelFunc{}, jobs: map[string]Event{},
-		tidied: map[string]bool{}, toolless: map[string]bool{}, turn: make(chan struct{}, 1), subs: map[chan Event]bool{},
+		tidied: map[string]bool{}, toolless: map[string]bool{}, ollamaOnly: map[string]bool{}, turn: make(chan struct{}, 1), subs: map[chan Event]bool{},
 	}, nil
 }
 
@@ -246,6 +251,7 @@ func (a *App) dropAgent(id string) {
 	}
 	go func() {
 		a.engine.Forget(id)
+		a.leaveOllama(id, false)
 		debug.FreeOSMemory() // don't leave its text lying in freed memory
 		a.emit(Event{Type: "gone", Agent: id, Name: title})
 	}()
@@ -385,8 +391,9 @@ func (a *App) reloadModels() {
 	a.mu.Lock()
 	cfg := a.cfg
 	a.mu.Unlock()
-	ms, g := append(localModels(), serverModels(cfg)...), gpus()
+	ms, g, up := append(localModels(), serverModels(cfg)...), gpus(), ollamaRuns()
 	a.mu.Lock()
+	a.ollamaUp = up
 	a.models, a.gpus = ms, g
 	for _, in := range a.agents {
 		a.decide(in)
@@ -622,7 +629,7 @@ func (a *App) backend(ctx context.Context, id string) (Backend, Config, error) {
 		name = in.Model
 	}
 	m, ok := findModel(a.models, name)
-	able := !a.toolless[m.Name]
+	able, only := !a.toolless[m.Name], a.ollamaOnly[m.path]
 	a.mu.Unlock()
 	if !ok {
 		return Backend{}, cfg, errors.New("there is no model on this computer yet. Run: grai get")
@@ -634,9 +641,23 @@ func (a *App) backend(ctx context.Context, id string) (Backend, Config, error) {
 		}
 		return Backend{URL: strings.TrimSuffix(cfg.Server, "/"), Key: cfg.ServerKey, Model: m.Name, Ctx: n, Tools: able}, cfg, nil
 	}
+	if m.Source == "ollama" && (only || engineBin() == "") && ollamaRuns() {
+		return a.throughOllama(id, m, cfg), cfg, nil
+	}
 	b, err := a.engine.Use(ctx, m, cfg, id, func() {
+		a.leaveOllama("", true)
 		a.emit(Event{Type: "loading", Agent: id, Text: "Loading " + m.Name})
 	})
+	if err != nil && m.Source == "ollama" && ctx.Err() == nil {
+		if !ollamaRuns() {
+			return b, cfg, fmt.Errorf("%w. This may be a version that only Ollama can run: start Ollama and try again", err)
+		}
+		a.mu.Lock()
+		a.ollamaOnly[m.path] = true
+		a.mu.Unlock()
+		a.emit(Event{Type: "loading", Agent: id, Text: "Only Ollama can run this version of the model, so Ollama does it"})
+		return a.throughOllama(id, m, cfg), cfg, nil
+	}
 	return b, cfg, err
 }
 

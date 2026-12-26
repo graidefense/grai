@@ -66,7 +66,7 @@ grai get hf:unsloth/Qwen4-35B-A3B-GGUF:Q4_K_M   # from Hugging Face
 grai get ollama:gemma4:12b                      # from Ollama's library
 ```
 
-Nothing is stored twice. `hf:` models go into the shared Hugging Face cache, which llama.cpp and many other programs use too. `ollama:` models go into Ollama's own store. Whatever is in either place already shows up by itself, and loose `.gguf` files can go into `~/.local/share/grai/models`.
+Nothing is stored twice. `hf:` models go into the shared Hugging Face cache, which llama.cpp and many other programs use too. `ollama:` models go into Ollama's own store. A few of those are packed so that only Ollama can read them. If it is running, grai lets it run them. Whatever is in either place already shows up by itself, and loose `.gguf` files can go into `~/.local/share/grai/models`.
 
 Agents save memories by calling tools, so they need a model that can do that. All the suggested ones can. With another model you can still talk, and grai tells you that nothing new will be remembered.
 

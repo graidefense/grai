@@ -58,7 +58,7 @@ These may be useful for a later draft of [geist.md](../geist.md).
 
 - **Strangers' drives.** All access goes through Go's `os.Root`, so a link on the drive can't reach other files on the computer. Only ordinary files up to 1 MB are read.
 - **Pulling the drive out.** A file is written completely and synced, then renamed, then the folder is synced. FAT has no journal, so the rename itself is a very short moment of risk.
-- **Unplugging.** The agent, its conversation and its undo steps are dropped, and llama-server is stopped if it had read them. Freed memory is returned to the system, though fragments can survive until it is reused. Text already printed in a terminal stays there.
+- **Unplugging.** The agent, its conversation and its undo steps are dropped, and llama-server is stopped if it had read them. If Ollama ran the model, grai tells it to unload it. Freed memory is returned to the system, though fragments can survive until it is reused. Text already printed in a terminal stays there.
 - **Records on this computer.** `~/.local/state/grai/state.json` holds agents' names, fingerprints of what you allowed, access rules, chosen models, task times and a count of writes. It holds no instructions, memories or messages.
 - **The window.** It is a page on 127.0.0.1, shown by an installed browser with a profile of its own and no access to any other address. Other programs and websites can't use it without a token that is only in a file you can read. If only Firefox is installed, it opens in an ordinary tab.
 - **Passwords.** grai refuses to remember text that looks like a password or key. That is a net with holes: if you type one, it is in `history.txt`.

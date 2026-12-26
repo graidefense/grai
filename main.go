@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-var version = "0.6.1"
+var version = "0.6.2"
 
 const usage = `grai: talk to your agents
 

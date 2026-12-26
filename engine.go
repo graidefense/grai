@@ -271,6 +271,7 @@ type Backend struct {
 	URL, Key, Model string
 	Ctx             int
 	Engine          bool
+	Ollama          bool // speaks Ollama's own protocol
 	Tools           bool // the model can call tools, so the agent can remember
 }
 
@@ -292,6 +293,9 @@ type ToolCall struct {
 
 // Chat streams an answer. think is called while the model reasons silently.
 func (b Backend) Chat(ctx context.Context, msgs []ChatMsg, thinking bool, delta func(string), think func()) (calls []ToolCall, speed float64, err error) {
+	if b.Ollama {
+		return b.chatOllama(ctx, msgs, thinking, delta, think)
+	}
 	body := map[string]any{"model": b.Model, "messages": msgs, "stream": true}
 	if b.Tools {
 		body["tools"] = tools

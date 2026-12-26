@@ -252,7 +252,7 @@ async function draw() {
   }
   drawHead();
   const a = agent(cur), ok = !a || a.status === "allowed";
-  const ready = S.engine || S.models.some(m => m.source === "server");
+  const ready = S.engine || S.models.some(m => m.source === "server" || m.source === "ollama" && S.ollama);
   $("say").hidden = !ok || !ready || !S.models.length;
   $("text").placeholder = a ? "Write to " + a.title : "Write something";
   $("go").textContent = busy.has(cur || "") ? "Stop" : "Send";

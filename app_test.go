@@ -969,6 +969,76 @@ func TestEngineComesFromTheStableRelease(t *testing.T) {
 	}
 }
 
+// llama.cpp refuses the model, so Ollama has to run it, with tools and all.
+func TestFallsBackToOllama(t *testing.T) {
+	a, h, id, dir := one(t, &model{}, "")
+	bin := filepath.Join(t.TempDir(), "llama-server")
+	os.WriteFile(bin, []byte("#!/bin/sh\necho 'llama_model_load: error loading model: key x has wrong array length' >&2\nexit 1\n"), 0o755)
+	t.Setenv("GRAI_ENGINE", bin)
+	t.Setenv("OLLAMA_HOST", "")
+	var unloaded atomic.Bool
+	rounds := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Model    string
+			Messages []ollamaMsg
+			Tools    []any
+			Think    *bool
+			Options  struct {
+				Ctx int `json:"num_ctx"`
+			}
+			Keep any `json:"keep_alive"`
+		}
+		if r.Method == "POST" {
+			if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+				t.Error(err)
+			}
+		}
+		switch r.URL.Path {
+		case "/api/generate":
+			unloaded.Store(q.Model == "qwen:9b" && q.Keep == 0.0)
+		case "/api/chat":
+			rounds++
+			if q.Model != "qwen:9b" || len(q.Tools) == 0 || q.Options.Ctx != 16384 || q.Think == nil || *q.Think {
+				t.Errorf("%+v", q)
+			}
+			if rounds == 1 {
+				fmt.Fprintln(w, `{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"index":0,"name":"remember","arguments":{"name":"boat","value":"Ida"}}}]},"done":false}`)
+			} else {
+				m := q.Messages[len(q.Messages)-1]
+				c := q.Messages[len(q.Messages)-2].Calls
+				if m.Role != "tool" || m.ToolName != "remember" || len(c) != 1 || string(c[0].Func.Args) != `{"name":"boat","value":"Ida"}` {
+					t.Errorf("%+v", q.Messages)
+				}
+				fmt.Fprintln(w, `{"message":{"role":"assistant","content":"A fine "},"done":false}`)
+				fmt.Fprintln(w, `{"message":{"role":"assistant","content":"name."},"done":false}`)
+			}
+			fmt.Fprintln(w, `{"message":{"role":"assistant","content":""},"done":true,"eval_count":10,"eval_duration":1000000000}`)
+		}
+	}))
+	defer srv.Close()
+	old := ollamaLocal
+	ollamaLocal = srv.URL
+	defer func() { ollamaLocal = old }()
+	a.models = []Model{{Name: "ollama:qwen:9b", Source: "ollama", path: "/x"}}
+	a.setModel(id, "qwen:9b")
+	if err := a.Turn(context.Background(), id, "My boat is called Ida", ""); err != nil {
+		t.Fatal(err)
+	}
+	if rounds != 2 || !strings.Contains(read(t, dir, "mem/memory.txt"), "- boat: Ida") || !strings.Contains(read(t, dir, "history.txt"), "maxfield: A fine name.") {
+		t.Fatal(rounds, read(t, dir, "history.txt"))
+	}
+	h.pull("sdb")
+	a.look()
+	for range 100 {
+		if unloaded.Load() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("Ollama still holds what the agent said")
+}
+
 func TestParseGPUs(t *testing.T) {
 	got := parseGPUs("Available devices:\n  Vulkan0: AMD Radeon RX 7800 XT (RADV NAVI32) (16368 MiB, 15000 MiB free)\n")
 	if len(got) != 1 || got[0].Name != "AMD Radeon RX 7800 XT (RADV NAVI32)" || got[0].MB != 16368 {

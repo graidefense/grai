@@ -436,13 +436,13 @@ func getOllama(ctx context.Context, name string, progress func(done, total int64
 func askOllama(ctx context.Context, name string, progress func(done, total int64)) (bool, error) {
 	ping, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	res, err := fetch(ping, ollamaLocal+"/api/tags", 0)
+	res, err := fetch(ping, ollamaURL()+"/api/tags", 0)
 	if err != nil {
 		return false, nil
 	}
 	res.Body.Close()
 	body, _ := json.Marshal(map[string]any{"model": name})
-	req, err := http.NewRequestWithContext(ctx, "POST", ollamaLocal+"/api/pull", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, "POST", ollamaURL()+"/api/pull", bytes.NewReader(body))
 	if err != nil {
 		return true, err
 	}

@@ -131,6 +131,11 @@ func (a *App) readOther(id, who, file string) string {
 	if err != nil {
 		return no
 	}
+	a.mu.Lock()
+	if a.ollamaSeen != nil {
+		a.ollamaSeen[target.ID] = true
+	}
+	a.mu.Unlock()
 	a.engine.Saw(target.ID) // so that unplugging it clears the engine too
 	a.emit(Event{Type: "action", Agent: id, Text: "Read " + title + "'s " + file})
 	return text

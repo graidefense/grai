@@ -147,6 +147,7 @@ type View struct {
 	Default  string       `json:"default"` // the model used without an agent
 	GPUs     []GPU        `json:"gpus"`
 	Engine   bool         `json:"engine"`
+	Ollama   bool         `json:"ollama"` // Ollama is running and can run its own models
 	OnCPU    bool         `json:"on_cpu"`
 	Pending  []Pending    `json:"pending"`
 	Jobs     []Event      `json:"jobs"`
@@ -160,7 +161,7 @@ func (a *App) view() View {
 	engine := engineBin() != ""
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	v := View{Name: a.cfg.Name, Version: version, Models: a.models, GPUs: a.gpus, Engine: engine,
+	v := View{Name: a.cfg.Name, Version: version, Models: a.models, GPUs: a.gpus, Engine: engine, Ollama: a.ollamaUp,
 		Suggest: suggestions(a.gpus), Pending: a.pending, Thinking: a.cfg.Thinking,
 		Agents: []AgentInfo{}, Drives: []Drive{}, Jobs: []Event{}, Running: []string{}}
 	v.OnCPU = a.engine.onCPU
@@ -393,5 +394,6 @@ func serve() error {
 	srv.Close()
 	app.win.close()
 	app.engine.Stop()
+	app.leaveOllama("", true)
 	return nil
 }
