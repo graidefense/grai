@@ -29,6 +29,7 @@ type State struct {
 	LastRun map[string]time.Time `json:"last_run"`
 	Model   map[string]string    `json:"model"`
 	Saves   map[string]int64     `json:"saves"`
+	Access  map[string]Rule      `json:"access"`
 	Last    string               `json:"last,omitempty"`
 }
 
@@ -94,6 +95,9 @@ func loadState() *State {
 	}
 	if s.Saves == nil {
 		s.Saves = map[string]int64{}
+	}
+	if s.Access == nil {
+		s.Access = map[string]Rule{}
 	}
 	return s
 }

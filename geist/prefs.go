@@ -10,6 +10,7 @@ import (
 // Prefs is what cfg/prefs.txt asks for. The computer decides.
 type Prefs struct {
 	Models    []string
+	Reads     []string // agents whose memory it would like to read, or "everyone"
 	Schedules []Schedule
 }
 
@@ -32,6 +33,8 @@ func ParsePrefs(s string) Prefs {
 		switch strings.ToLower(strings.TrimSpace(k)) {
 		case "model":
 			p.Models = append(p.Models, v)
+		case "read":
+			p.Reads = append(p.Reads, strings.ToLower(v))
 		case "schedule":
 			if c, err := ParseSchedule(v); err == nil {
 				p.Schedules = append(p.Schedules, c)

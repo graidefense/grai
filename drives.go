@@ -225,8 +225,8 @@ func folderDrive(dir string) Drive {
 	return d
 }
 
-// hereDir holds agents that were made without a drive.
-func hereDir() string { return filepath.Join(dataDir(), "agents-here") }
+// hereDir is the computer's own place for agents: ~/.local/share/grai/agents
+func hereDir() string { return dataDir() }
 
 func (d *Drive) measure() {
 	var st syscall.Statfs_t

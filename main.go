@@ -15,21 +15,39 @@ import (
 
 var version = "0.1.0"
 
-const usage = `grai: talk to the agents on your drives
+const usage = `grai: talk to your agents
 
-  grai                   chat in the terminal
-  grai window            open or close the window (this is what a hotkey runs)
-  grai setup             engine, model, hotkey and start at login, one question each
+  grai                          chat in the terminal
+  grai window                   open or close the window (this is what a hotkey runs)
+  grai say TEXT                 ask one thing and print the answer
+  grai setup                    engine, model, hotkey and start at login
 
-  grai say TEXT          ask one thing and print the answer
-  grai new NAME          make an agent on a plugged-in drive, or on this computer
-  grai agents            list agents and drives
-  grai folder PATH       use a folder like a drive
+Agents. Each has one home: this computer or a drive.
+  grai agents                   list them, and where they live
+  grai new NAME [on PLACE]      make one
+  grai move NAME to PLACE       take one with you, or bring it home
+  grai copy NAME to PLACE [as NEWNAME]
+  grai backup NAME [to PLACE]   save a dated copy, on this computer unless you say where
+  grai backups                  list the backups
+  grai restore NAME [DATE] [to PLACE]
+  grai remove NAME              delete one
+  grai folder PATH              use a folder like a drive
 
-  grai models            list models
-  grai get [MODEL]       download one: a name from the list, or owner/repo[:Q4_K_M]
-  grai engine [KIND]     download or update the engine: vulkan, cuda, rocm or cpu
-  grai stop              stop the background process and free the memory
+Permission. Without it, an agent reads only its own memory.
+  grai allow NAME               let an agent from a drive in on this computer
+  grai allow NAME to read NAME  let one agent read another's memory
+  grai allow NAME to read everyone
+  grai deny NAME to read NAME   take it back, or make an exception to everyone
+  grai access                   show who may read what
+
+PLACE is a drive's name, its USB port, or "computer". If two agents have the
+same name, write NAME@PLACE.
+
+Models
+  grai models                   list them
+  grai get [MODEL]              download one: a name from the list, or owner/repo[:Q4_K_M]
+  grai engine [KIND]            download or update the engine: vulkan, cuda, rocm or cpu
+  grai stop                     stop the background process and free the memory
 `
 
 func main() {
@@ -59,7 +77,8 @@ func run(cmd string, args []string) error {
 			return c.post("quit", Request{}, nil)
 		}
 		return nil
-	case "", "window", "setup", "say", "new", "agents", "folder", "models", "get", "engine":
+	case "", "window", "setup", "say", "new", "agents", "folder", "models", "get", "engine",
+		"move", "copy", "backup", "backups", "restore", "remove", "allow", "deny", "access":
 	default:
 		return fmt.Errorf("there is no command %q. Try: grai help", cmd)
 	}
@@ -78,7 +97,9 @@ func run(cmd string, args []string) error {
 	case "say":
 		return say(c, text)
 	case "new":
-		return newAgent(c, text)
+		return newAgent(c, args)
+	case "move", "copy", "backup", "backups", "restore", "remove", "allow", "deny", "access":
+		return manage(c, cmd, args)
 	case "agents":
 		v, err := settled(c)
 		if err == nil {

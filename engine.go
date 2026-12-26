@@ -154,6 +154,15 @@ func (e *Engine) Forget(agent string) {
 	}
 }
 
+// Saw notes that an agent's text has reached the engine by way of another.
+func (e *Engine) Saw(agent string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.seen != nil {
+		e.seen[agent] = true
+	}
+}
+
 func (e *Engine) Stop() { e.mu.Lock(); e.stop(); e.mu.Unlock() }
 
 // Use loads a model unless it is loaded already.

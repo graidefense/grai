@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"time"
 )
@@ -53,14 +54,17 @@ func (v View) pick() *AgentInfo {
 }
 
 func listAgents(v View) {
-	if len(v.Drives) == 0 {
-		fmt.Println("No drives are plugged in.")
-	}
 	n := 0
 	for _, d := range v.Drives {
+		if d.Dev == "" && len(v.Drives) > 1 && !slices.ContainsFunc(v.Agents, func(a AgentInfo) bool { return a.Drive == d.ID }) {
+			continue
+		}
 		where := d.Kind
 		if d.FRAM {
 			where += ", F-RAM"
+		}
+		if d.Label == "This computer" {
+			where = d.Dir
 		}
 		if d.Blank {
 			fmt.Printf("%s: no file system yet, see docs/drives.md\n", d.Label)
@@ -122,7 +126,7 @@ func listModels(v View) {
 	fmt.Println("  any GGUF repository on Hugging Face: grai get owner/repo")
 }
 
-func newAgent(c Client, name string) error {
+func newAgent(c Client, args []string) error {
 	v, err := settled(c)
 	if err != nil {
 		return err
@@ -133,38 +137,20 @@ func newAgent(c Client, name string) error {
 		s, _ := in.ReadString('\n')
 		return strings.TrimSpace(s)
 	}
+	name, where := cutWord(args, "on")
 	if name == "" {
 		name = ask("What is the agent's name?")
 	}
-	var places []Drive
-	for _, d := range v.Drives {
-		if !d.ReadOnly && !d.Blank && d.Label != "This computer" {
-			places = append(places, d)
-		}
-	}
-	drive := ""
-	if len(places) > 0 {
-		fmt.Println("Where should it live?")
-		for i, d := range places {
-			fmt.Printf("  %d. %s\n", i+1, d.Label)
-		}
-		fmt.Printf("  %d. This computer\n", len(places)+1)
-		n := 1
-		if s := ask("[1]"); s != "" {
-			if _, err := fmt.Sscan(s, &n); err != nil || n < 1 || n > len(places)+1 {
-				return bad("that isn't one of the choices")
-			}
-		}
-		if n <= len(places) {
-			drive = places[n-1].ID
-		}
+	d, err := v.place(where)
+	if err != nil {
+		return err
 	}
 	text := ask("Who is it, and how should it behave? One line is enough; Enter for a plain start:")
 	var id string
-	if err := c.post("new", Request{Drive: drive, Name: name, Text: text}, &id); err != nil {
+	if err := c.post("new", Request{Drive: d.ID, Name: name, Text: text}, &id); err != nil {
 		return err
 	}
-	fmt.Println("Ready. Start talking with: grai")
+	fmt.Println("Ready, on " + d.Label + ". Start talking with: grai")
 	return nil
 }
 
@@ -214,6 +200,8 @@ const termHelp = `  /agents          who is here          /use N        talk to 
   /memory          what it remembers    /undo         take back the last memory
   /model [NAME]    show or change       /prefer       save it as the agent's preference
   /send yes|no     message to another agent
+  /access          who may read whose memory
+  /allow NAME to read NAME, /deny NAME to read NAME
   /window          open the window      /clear        empty the conversation
   /quit            or Ctrl+D; Ctrl+C stops an answer`
 
@@ -330,6 +318,16 @@ func chat(c Client) error {
 				}
 				note("Allow this on this computer? /tasks yes or /tasks no")
 			}
+			for _, w := range a.Wishes {
+				if a.Status == "allowed" && !asked[a.ID+w] {
+					asked[a.ID+w] = true
+					whose := w + "'s memory"
+					if w == "everyone" {
+						whose = "everyone's memory"
+					}
+					note(fmt.Sprintf("%s would like to read %s. To agree: /allow %s to read %s", a.Title, whose, a.Name, w))
+				}
+			}
 		}
 		if n > 3 {
 			note(fmt.Sprintf("%d more agents are waiting. See /agents, or let them all in with /allow all", n-3))
@@ -387,6 +385,13 @@ func chat(c Client) error {
 					}
 				}
 				return nil
+			}
+			if (word == "/allow" || word == "/deny") && strings.Contains(arg, " to read ") || word == "/access" {
+				if err := manage(c, word[1:], strings.Fields(arg)); err != nil {
+					note(err.Error())
+				}
+				ready()
+				continue
 			}
 			var err error
 			switch word {
@@ -534,10 +539,20 @@ func chat(c Client) error {
 					}
 				}
 				continue
+			case "moved":
+				if e.Agent == cur {
+					cur = e.Text
+					v, _ = c.state()
+					if a := v.agent(cur); a != nil {
+						note(a.Title + " now lives on " + v.drive(a.Drive).Label + ".")
+						ready()
+					}
+				}
+				continue
 			case "gone":
 				if e.Agent == cur {
 					busy, cur, left = false, "", true
-					note(e.Name + " has left with the drive.")
+					note(e.Name + " has left.")
 					ready()
 				}
 				continue

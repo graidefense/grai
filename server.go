@@ -272,6 +272,14 @@ func (s *server) api() http.Handler {
 	post("write", func(q Request) (any, error) { return nil, a.writeFile(q.Agent, q.Name, q.Before, q.Text) })
 	post("folder", func(q Request) (any, error) { return nil, a.addFolder(q.Text) })
 	post("new", func(q Request) (any, error) { return a.create(q.Drive, q.Name, q.Text) })
+	post("copy", func(q Request) (any, error) { return a.copyAgent(q.Agent, q.Drive, q.Name, false) })
+	post("move", func(q Request) (any, error) { return a.copyAgent(q.Agent, q.Drive, q.Name, true) })
+	post("backup", func(q Request) (any, error) { return a.backup(q.Agent, q.Drive) })
+	post("backups", func(q Request) (any, error) { return a.backups(), nil })
+	post("restore", func(q Request) (any, error) { return a.restore(q.Name, q.ID, q.Drive, q.Yes) })
+	post("remove", func(q Request) (any, error) { return nil, a.remove(q.Agent, q.Yes) })
+	post("access", func(q Request) (any, error) { return a.accessView(), nil })
+	post("read-access", func(q Request) (any, error) { return a.setAccess(q.Agent, q.Text, q.Yes) })
 	post("thinking", func(q Request) (any, error) {
 		a.mu.Lock()
 		a.cfg.Thinking = q.Yes

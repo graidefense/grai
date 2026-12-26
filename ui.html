@@ -137,7 +137,7 @@ const size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1048576 ? Math.
 
 /* The hub */
 function drawHub() {
-  const cards = S.drives.map(d => {
+  const cards = S.drives.filter(d => d.label !== "This computer" || S.agents.some(a => a.drive === d.id)).map(d => {
     const here = S.agents.filter(a => a.drive === d.id);
     const c = el("div", { className: "card" });
     if (here.some(a => a.id === cur)) c.classList.add("on");
@@ -264,10 +264,11 @@ async function draw() {
     if (a && !ok) { permission(a); return; }
     const id = cur, ms = await api("messages", { agent: cur || "" }).catch(e => { note(e.message, "bad"); return []; });
     if (id !== cur || shown !== key) return;
-    if (!a && !ms.length) put(el("div", { className: "plain" }, el("h2", { textContent: left ? left + " has left with the drive" : "Plug in a drive to meet your agent" }),
+    if (!a && !ms.length) put(el("div", { className: "plain" }, el("h2", { textContent: left ? left + " has left" : "Plug in a drive to meet your agent" }),
       el("p", { textContent: "You can also just write. Without an agent there is no memory, so this conversation will be forgotten." }), btn("Make an agent", () => newAgent())));
     for (const m of ms) put(m.mine ? el("div", { className: "me", textContent: m.text, title: m.time }) : Object.assign(render(m.text), { title: m.time }));
     if (a && a.model_note) note(a.model_note);
+    for (const w of a && a.wishes || []) note(a.title + " would like to read " + (w === "everyone" ? "everyone's" : w + "'s") + " memory. To agree, run: grai allow " + a.name + " to read " + w);
     if (S.remote && S.models.find(m => m.name === (a ? a.model : S.default) && m.source === "server")) note("This model runs on " + S.remote + ". What you write" + (a ? ", and " + a.title + "'s instructions and memory, are" : " is") + " sent there.", "bad");
     $("log").scrollTop = $("log").scrollHeight;
   }
@@ -354,7 +355,7 @@ function about(d) {
     if (d.fram) s.append(el("p", {}, "F-RAM keeps data without power and isn't worn down by an agent that rewrites its memory after every exchange. " +
       (d.kind === "Kaltstahl" ? "This drive's memory is rated for a trillion write cycles, and to hold its data for over 200 years at 35 °C. " : ""), link("How F-RAM works", "fram")));
     else if (d.dev) s.append(el("p", {}, "Any drive works. An agent's memory is small, rewritten after every exchange and meant to last, which is what F-RAM drives are made for. ", link("About F-RAM drives", "kaltstahl")));
-    else s.append(el("p", { textContent: "This agent lives in a folder on this computer. Copy the folder “agents” to a drive to take it with you." }));
+    else s.append(el("p", { textContent: "This agent lives in a folder on this computer. To take it with you, plug in a drive and run: grai move " + (S.agents.find(a => a.drive === d.id && a.id === cur) || { name: "NAME" }).name + " to DRIVE" }));
     s.append(el("p", { textContent: d.dev ? "Everything is saved as you go. When no answer is being written, you can pull the drive out." : "" }),
       el("div", { className: "row" }, btn("Close", () => s.close(), "act"), cur && btn("Empty the conversation", async () => { try { await api("clear", { agent: cur }); s.close(); } catch (e) { failed(s, e); } })));
   });
@@ -377,7 +378,7 @@ function newAgent(on) {
   sheet(s => {
     const name = el("input", { maxLength: 40, required: true }), text = el("textarea", { rows: 5, placeholder: "You are Maxfield, a patient gardener. Answer briefly." });
     const places = S.drives.filter(d => !d.blank && !d.readonly && d.label !== "This computer");
-    const where = el("select", {}, ...places.map(d => el("option", { value: d.id, textContent: d.label, selected: d.id === on })), el("option", { value: "", textContent: "This computer" }));
+    const where = el("select", {}, el("option", { value: "", textContent: "This computer" }), ...places.map(d => el("option", { value: d.id, textContent: d.label, selected: d.id === on })));
     s.append(el("h2", { textContent: "Make an agent" }), el("label", {}, "Name", name), el("label", {}, "Who it is and how it should behave", text), el("label", {}, "Where it lives", where),
       el("div", { className: "row" }, btn("Make the agent", async () => {
         try { cur = await api("new", { name: name.value, text: text.value, drive: where.value }); shown = null; S = await api("state"); s.close(); draw(); } catch (e) { failed(s, e); }
@@ -415,6 +416,7 @@ function on(e) {
   if (e.type === "ready") return note(e.text + " is ready.", "kept");
   if (e.type === "user") busy.add(e.agent);
   if (e.type === "done") { busy.delete(e.agent); refresh(); }
+  if (e.type === "moved") { if (e.agent === cur) { cur = e.text; shown = null; } return refresh(); }
   if (e.type === "gone") {
     if (e.agent === cur) { left = e.name; cur = null; shown = null; live = null; }
     return refresh();
