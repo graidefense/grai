@@ -93,6 +93,9 @@ type App struct {
 	toolless map[string]bool // models on a server that turned out not to call tools
 	blanks   []Drive
 
+	started time.Time // drives found right after the start were there before
+	arrival time.Time // when a plugged-in drive last came to the front
+
 	ollama     string          // the model Ollama holds for us
 	ollamaSeen map[string]bool // agents it has read
 	ollamaOnly map[string]bool // models that llama.cpp can't load
@@ -114,7 +117,7 @@ func newApp() (*App, error) {
 		cfg: cfg, st: loadState(), drives: map[string]Drive{}, agents: map[string]*AgentInfo{},
 		declined: map[string]string{}, busyScan: map[string]time.Time{}, mem: map[string][]geist.Line{},
 		undos: map[string]undo{}, running: map[string]context.CancelFunc{}, queued: map[string]string{}, jobs: map[string]Event{},
-		tidied: map[string]bool{}, toolless: map[string]bool{}, ollamaOnly: map[string]bool{}, turn: make(chan struct{}, 1), subs: map[chan Event]bool{},
+		started: time.Now(), tidied: map[string]bool{}, toolless: map[string]bool{}, ollamaOnly: map[string]bool{}, turn: make(chan struct{}, 1), subs: map[chan Event]bool{},
 	}, nil
 }
 
@@ -322,16 +325,41 @@ func (a *App) scan(d Drive) {
 			a.dropAgent(id)
 		}
 	}
+	front := a.toFront(d, arrived)
 	a.mu.Unlock()
 	if changed {
 		a.emit(Event{Type: "state"})
 	}
 	for _, in := range arrived {
-		a.emit(Event{Type: "arrived", Agent: in.ID, Name: in.Title})
+		e := Event{Type: "arrived", Agent: in.ID, Name: in.Title}
+		if in == front {
+			e.Text = "front"
+		}
+		a.emit(e)
 	}
 	if len(arrived) > 0 && d.Dev != "" {
 		a.greet(arrived)
 	}
+}
+
+// toFront picks the agent to show when a drive is plugged in: the owner has
+// just put it there, so they want to talk to it. The drives of a hub arrive
+// one after another, and only the first of them counts.
+func (a *App) toFront(d Drive, arrived []*AgentInfo) *AgentInfo {
+	if d.Dev == "" || len(arrived) == 0 || time.Since(a.started) < 4*time.Second || time.Since(a.arrival) < 8*time.Second {
+		return nil
+	}
+	a.arrival = time.Now()
+	slices.SortFunc(arrived, func(x, y *AgentInfo) int { return strings.Compare(x.Name, y.Name) })
+	pick := arrived[0]
+	for _, in := range arrived {
+		if in.key == a.st.Last {
+			pick = in
+		}
+	}
+	a.st.Last = pick.key
+	a.st.save()
+	return pick
 }
 
 // decide fills in what this computer has decided about an agent. Permission

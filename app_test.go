@@ -308,6 +308,32 @@ func TestHubOfEight(t *testing.T) {
 	}
 }
 
+func TestPluggedInAgentComesToTheFront(t *testing.T) {
+	a, h := setupApp(t, &model{}), newHub(t)
+	dirs := []string{}
+	for i, n := range []string{"max", "otto", "greta"} {
+		dirs = append(dirs, t.TempDir())
+		makeAgent(t, dirs[i], n, "x", "")
+	}
+	last := func() string { _, n, _ := strings.Cut(a.view().Last, "/"); return n }
+	h.plug("sdb", dirs[0], "1", 1)
+	a.look()
+	if last() != "" {
+		t.Fatal("a drive that was there all along isn't an arrival")
+	}
+	a.started = time.Time{}
+	h.plug("sdc", dirs[1], "2", 2)
+	a.look()
+	if last() != "otto" {
+		t.Fatal("not at the front:", last())
+	}
+	h.plug("sdd", dirs[2], "3", 3) // the next one on the same hub
+	a.look()
+	if last() != "otto" {
+		t.Fatal("jumped on to", last())
+	}
+}
+
 func one(t *testing.T, m *model, prefs string) (*App, *hub, string, string) {
 	a, h, dir := setupApp(t, m), newHub(t), t.TempDir()
 	makeAgent(t, dir, "maxfield", "You are Maxfield.", prefs)

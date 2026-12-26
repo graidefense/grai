@@ -152,7 +152,7 @@ const el = (tag, props = {}, ...kids) => {
 };
 const btn = (text, onclick, className = "quiet") => el("button", { type: "button", textContent: text, className, onclick });
 
-let left = "", token = "", S = null, cur = null, shown = null, live = null, liveText = "", known = new Set(), busy = new Set();
+let left = "", front = "", token = "", S = null, cur = null, shown = null, live = null, liveText = "", known = new Set(), busy = new Set();
 
 async function api(path, body) {
   const r = await fetch("/api/" + path, { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + token }, body: body && JSON.stringify(body) });
@@ -215,7 +215,7 @@ const allowAll = w => sheet(s => {
 /* The conversation */
 async function choose(id) {
   document.body.classList.remove("pick");
-  cur = id; left = ""; shown = null;
+  cur = id; left = front = ""; shown = null;
   await draw();
   $("text").focus();
 }
@@ -341,13 +341,14 @@ function setStatus(text) {
 }
 
 async function draw() {
+  if (front && agent(front)) { cur = front; front = ""; left = ""; shown = null; document.body.classList.remove("pick"); }
   drawHub();
   if (cur && !agent(cur)) { left = $("pick").firstChild?.textContent || "The agent"; cur = null; shown = null; }
   // After an agent leaves, nobody takes its place unasked. Otherwise the next
   // message could reach the wrong one.
   if (!cur && !left) {
     const ok = S.agents.filter(a => a.status === "allowed");
-    const next = ok.find(a => a.id === S.last) || ok[0] || S.agents.find(waits);
+    const next = S.agents.find(a => a.id === S.last && a.status !== "declined") || ok[0] || S.agents.find(waits);
     if (next) { cur = next.id; shown = null; drawHub(); }
   }
   drawHead();
@@ -513,7 +514,13 @@ async function refresh() {
 
 function on(e) {
   if (e.type === "state") return refresh();
-  if (e.type === "arrived") { if (left) shown = null; left = ""; return refresh(); }
+  if (e.type === "arrived") {
+    if (left) shown = null;
+    left = "";
+    // Show the agent that was just plugged in, unless you are in the middle of something.
+    if (e.text === "front" && !$("text").value.trim() && !busy.has(cur || "") && !$("sheet").open && !document.querySelector(".msg form")) front = e.agent;
+    return refresh();
+  }
   if (e.type === "progress") return S && progress(e);
   if (e.type === "failed") { document.querySelector("[data-job=" + e.name + "]")?.remove(); return note(e.text, "bad"); }
   if (e.type === "ready") return note(e.text + " is ready.", "kept");

@@ -573,6 +573,10 @@ func chat(c Client) error {
 						questions()
 						ready()
 					}
+				} else if e.Text == "front" && !busy {
+					// You may have half a message typed, so nothing changes by itself.
+					note(e.Name + " is here. To talk: /use " + strings.ToLower(e.Name))
+					ready()
 				}
 				continue
 			case "moved":
