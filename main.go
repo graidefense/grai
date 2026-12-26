@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-var version = "0.2.1"
+var version = "0.3.0"
 
 const usage = `grai: talk to your agents
 
@@ -24,24 +24,24 @@ const usage = `grai: talk to your agents
 
 Agents. Each has one home: this computer or a drive.
   grai agents                   list them, and where they live
-  grai new NAME [on PLACE]      make one
-  grai move NAME to PLACE       take one with you, or bring it home
-  grai copy NAME to PLACE [as NEWNAME]
-  grai backup NAME [to PLACE]   save a dated copy, on this computer unless you say where
+  grai new NAME [PLACE]         make one
+  grai move NAME PLACE          take one with you, or bring it home
+  grai copy NAME PLACE [NEWNAME]
+  grai backup NAME [PLACE]      save a dated copy, on this computer unless you say where
   grai backups                  list the backups
-  grai restore NAME [DATE] [to PLACE]   where it lives now, unless you say where
+  grai restore NAME [DATE] [PLACE]   where it lives now, unless you say where
   grai remove NAME              delete one
   grai folder PATH              use a folder like a drive
 
 Permission. Without it, an agent reads only its own memory.
   grai allow NAME               let an agent from a drive in on this computer
-  grai allow NAME to read NAME  let one agent read another's memory
-  grai allow NAME to read '*'   let it read everyone's, now and later (keep the quotes)
-  grai deny NAME to read NAME   take it back, or make an exception to '*'
+  grai allow NAME read NAME     let one agent read another's memory
+  grai allow NAME read '*'      let it read everyone's, now and later (keep the quotes)
+  grai deny NAME read NAME      take it back, or make an exception to '*'
   grai access                   show who may read what
 
 PLACE is a drive's name, its USB port, or "computer". If two agents have the
-same name, write NAME@PLACE.
+same name, write NAME@PLACE. Put names with spaces in quotes.
 
 Models
   grai models                   list them

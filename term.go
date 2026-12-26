@@ -137,7 +137,10 @@ func newAgent(c Client, args []string) error {
 		s, _ := in.ReadString('\n')
 		return strings.TrimSpace(s)
 	}
-	name, where := cutWord(args, "on")
+	if err := check("new", args); err != nil {
+		return err
+	}
+	name, where := arg(args, 0), arg(args, 1)
 	if name == "" {
 		name = ask("What is the agent's name?")
 	}
@@ -201,7 +204,7 @@ const termHelp = `  /agents          who is here          /use N        talk to 
   /model [NAME]    show or change       /prefer       save it as the agent's preference
   /send yes|no     message to another agent
   /access          who may read whose memory
-  /allow NAME to read NAME, /deny NAME to read NAME
+  /allow NAME read NAME, /deny NAME read NAME
   /window          open the window      /clear        empty the conversation
   /quit            or Ctrl+D; Ctrl+C stops an answer`
 
@@ -325,7 +328,7 @@ func chat(c Client) error {
 					if w == everyone {
 						whose = "everyone's memory"
 					}
-					note(fmt.Sprintf("%s would like to read %s. To agree: /allow %s to read %s", a.Title, whose, a.Name, w))
+					note(fmt.Sprintf("%s would like to read %s. To agree: /allow %s read %s", a.Title, whose, a.Name, w))
 				}
 			}
 		}
@@ -386,7 +389,7 @@ func chat(c Client) error {
 				}
 				return nil
 			}
-			if (word == "/allow" || word == "/deny") && strings.Contains(arg, " to read ") || word == "/access" {
+			if (word == "/allow" || word == "/deny") && strings.Contains(arg, " read ") || word == "/access" {
 				if err := manage(c, word[1:], strings.Fields(arg)); err != nil {
 					note(err.Error())
 				}

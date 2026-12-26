@@ -9,14 +9,36 @@ import (
 	"strings"
 )
 
-// cutWord splits arguments at a small word: "maxfield to KALT1" at "to".
-func cutWord(args []string, word string) (before, after string) {
-	i := slices.Index(args, word)
-	if i < 0 {
-		return strings.Join(args, " "), ""
+// arg returns the argument at i, or nothing.
+func arg(args []string, i int) string {
+	if i < len(args) {
+		return args[i]
 	}
-	return strings.Join(args[:i], " "), strings.Join(args[i+1:], " ")
+	return ""
 }
+
+// forms says how each command is written. Names with spaces need quotes.
+var forms = map[string]struct {
+	max  int
+	form string
+}{
+	"access": {0, "access"}, "backups": {0, "backups"},
+	"new": {2, "new NAME [PLACE]"}, "move": {2, "move NAME PLACE"}, "copy": {3, "copy NAME PLACE [NEWNAME]"},
+	"backup": {2, "backup NAME [PLACE]"}, "restore": {3, "restore NAME [DATE] [PLACE]"}, "remove": {1, "remove NAME"},
+	"allow": {3, "allow NAME [read NAME]"}, "deny": {3, "deny NAME [read NAME]"},
+}
+
+func check(cmd string, args []string) error {
+	if f := forms[cmd]; len(args) > f.max {
+		if len(args) > 3 && args[1] == "read" { // the shell turned * into file names
+			return fmt.Errorf("for every agent, put the star in quotes: grai %s %s read '*'", cmd, args[0])
+		}
+		return fmt.Errorf("write it like this: grai %s", f.form)
+	}
+	return nil
+}
+
+var dateRe = regexp.MustCompile(`^\d{4}-\d\d-\d\d`)
 
 var portSuffix = regexp.MustCompile(`^(.*) \((?:port )?(.+)\)$`)
 
@@ -100,6 +122,9 @@ func sure(q string) bool {
 }
 
 func manage(c Client, cmd string, args []string) error {
+	if err := check(cmd, args); err != nil {
+		return err
+	}
 	v, err := settled(c)
 	if err != nil {
 		return err
@@ -120,8 +145,13 @@ func manage(c Client, cmd string, args []string) error {
 		}
 		return nil
 	case "restore":
-		who, where := cutWord(args, "to")
-		name, when, _ := strings.Cut(who, " ")
+		name, when, where := arg(args, 0), arg(args, 1), arg(args, 2)
+		if when != "" && !dateRe.MatchString(when) {
+			if where != "" {
+				return check(cmd, make([]string, 9))
+			}
+			when, where = "", when
+		}
 		if a, err := v.find(name); where == "" && err == nil { // to where it lives now
 			where = v.drive(a.Drive).Label
 		}
@@ -145,12 +175,11 @@ func manage(c Client, cmd string, args []string) error {
 		fmt.Printf("Restored %s from %s to %s.\n", b.Name, b.When, d.Label)
 		return nil
 	case "allow", "deny":
-		who, whom := cutWord(args, "to")
-		a, err := v.find(who)
+		a, err := v.find(arg(args, 0))
 		if err != nil {
 			return err
 		}
-		if whom == "" { // the agent itself, on this computer
+		if len(args) == 1 { // the agent itself, on this computer
 			if cmd == "allow" && a.Status != "allowed" {
 				fmt.Printf("%s's instructions:\n  %s\n", a.Title, strings.ReplaceAll(a.Instructions, "\n", "\n  "))
 			}
@@ -167,9 +196,9 @@ func manage(c Client, cmd string, args []string) error {
 			}
 			return nil
 		}
-		target, ok := strings.CutPrefix(whom, "read ")
-		if !ok || target == "" {
-			return fmt.Errorf("write it like this: grai %s %s to read NAME", cmd, a.Name)
+		target := arg(args, 2)
+		if args[1] != "read" || target == "" {
+			return check(cmd, make([]string, 9))
 		}
 		id := everyone
 		if target != everyone {
@@ -177,9 +206,9 @@ func manage(c Client, cmd string, args []string) error {
 				id = t.ID
 			} else if strings.Contains(err.Error(), "several") {
 				return err
-			} else if _, err := os.Lstat(strings.Fields(target)[0]); err == nil {
+			} else if _, err := os.Lstat(target); err == nil {
 				// The shell has turned * into the names of the files here.
-				return fmt.Errorf("there is no agent called %s here. If you meant every agent, put the star in quotes: grai %s %s to read '*'", clip(target, 60), cmd, a.Name)
+				return fmt.Errorf("there is no agent called %s here. If you meant every agent, put the star in quotes: grai %s %s read '*'", target, cmd, a.Name)
 			} else {
 				id = target // it may be in the rules although its drive is away
 			}
@@ -204,9 +233,8 @@ func manage(c Client, cmd string, args []string) error {
 		return nil
 	}
 	// move, copy, backup and remove start with an agent
-	who, where := cutWord(args, "to")
-	where, as := cutWord(strings.Fields(where), "as")
-	a, err := v.find(who)
+	where, as := arg(args, 1), arg(args, 2)
+	a, err := v.find(arg(args, 0))
 	if err != nil {
 		return err
 	}
@@ -223,7 +251,7 @@ func manage(c Client, cmd string, args []string) error {
 		return nil
 	}
 	if where == "" && cmd != "backup" {
-		return fmt.Errorf("where to? For example: grai %s %s to KALT1, or to computer", cmd, a.Name)
+		return fmt.Errorf("where to? For example: grai %s %s KALT1, or computer", cmd, a.Name)
 	}
 	d, err := v.place(where)
 	if err != nil {

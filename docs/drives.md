@@ -32,7 +32,7 @@ Kaltstahl has a solder jumper that makes the memory read-only. grai then talks t
 
 ## If a drive is lost
 
-An agent that lives on a drive is only there. `grai backup NAME` puts a dated copy on this computer, or `grai backup NAME to KALT2` on another drive. `grai restore NAME` brings it back.
+An agent that lives on a drive is only there. `grai backup NAME` puts a dated copy on this computer, or `grai backup NAME KALT2` on another drive. `grai restore NAME` brings it back.
 
 ## Removing a drive
 

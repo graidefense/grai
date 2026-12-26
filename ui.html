@@ -268,7 +268,7 @@ async function draw() {
       el("p", { textContent: "You can also just write. Without an agent there is no memory, so this conversation will be forgotten." }), btn("Make an agent", () => newAgent())));
     for (const m of ms) put(m.mine ? el("div", { className: "me", textContent: m.text, title: m.time }) : Object.assign(render(m.text), { title: m.time }));
     if (a && a.model_note) note(a.model_note);
-    for (const w of a && a.wishes || []) note(a.title + " would like to read " + (w === "*" ? "everyone's" : w + "'s") + " memory. To agree, run: grai allow " + a.name + " to read " + (w === "*" ? "'*'" : w));
+    for (const w of a && a.wishes || []) note(a.title + " would like to read " + (w === "*" ? "everyone's" : w + "'s") + " memory. To agree, run: grai allow " + a.name + " read " + (w === "*" ? "'*'" : w));
     if (S.remote && S.models.find(m => m.name === (a ? a.model : S.default) && m.source === "server")) note("This model runs on " + S.remote + ". What you write" + (a ? ", and " + a.title + "'s instructions and memory, are" : " is") + " sent there.", "bad");
     $("log").scrollTop = $("log").scrollHeight;
   }
@@ -355,7 +355,7 @@ function about(d) {
     if (d.fram) s.append(el("p", {}, "F-RAM keeps data without power and isn't worn down by an agent that rewrites its memory after every exchange. " +
       (d.kind === "Kaltstahl" ? "This drive's memory is rated for a trillion write cycles, and to hold its data for over 200 years at 35 °C. " : ""), link("How F-RAM works", "fram")));
     else if (d.dev) s.append(el("p", {}, "Any drive works. An agent's memory is small, rewritten after every exchange and meant to last, which is what F-RAM drives are made for. ", link("About F-RAM drives", "kaltstahl")));
-    else s.append(el("p", { textContent: "This agent lives in a folder on this computer. To take it with you, plug in a drive and run: grai move " + (S.agents.find(a => a.drive === d.id && a.id === cur) || { name: "NAME" }).name + " to DRIVE" }));
+    else s.append(el("p", { textContent: "This agent lives in a folder on this computer. To take it with you, plug in a drive and run: grai move " + (S.agents.find(a => a.drive === d.id && a.id === cur) || { name: "NAME" }).name + " DRIVE" }));
     s.append(el("p", { textContent: d.dev ? "Everything is saved as you go. When no answer is being written, you can pull the drive out." : "" }),
       el("div", { className: "row" }, btn("Close", () => s.close(), "act"), cur && btn("Empty the conversation", async () => { try { await api("clear", { agent: cur }); s.close(); } catch (e) { failed(s, e); } })));
   });

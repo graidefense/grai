@@ -26,7 +26,7 @@ Then:
 
 1. Tell Maxfield something. He remembers it, shows you one line about it, and `/undo` takes it back.
 2. Type `/model` and pick another model in the middle of the conversation. He is still Maxfield.
-3. Plug in a drive and run `grai move maxfield to KALT1`. Now he lives there. Pull the drive out and he is gone; plug it into another computer and carry on.
+3. Plug in a drive and run `grai move maxfield KALT1`. Now he lives there. Pull the drive out and he is gone; plug it into another computer and carry on.
 
 **Super+G** opens and closes the window. It is optional, and it shows the same conversation as the terminal, live. `grai setup` sets the key on GNOME and prints the line to add for sway, i3, Hyprland, KDE and Xfce.
 
@@ -35,11 +35,11 @@ Then:
 Every agent has one home, this computer or a drive. Managing them is copying folders, and these commands do it safely:
 
 ```
-grai agents                            # who is where
-grai move maxfield to KALT1            # take him with you
-grai move maxfield to computer         # bring him home
-grai copy maxfield to KALT2 as otto    # a second, separate agent
-grai backup maxfield                   # a dated copy that is never loaded
+grai agents                           # who is where
+grai move maxfield KALT1              # take him with you
+grai move maxfield computer           # bring him home
+grai copy maxfield KALT2 otto         # a second, separate agent
+grai backup maxfield                  # a dated copy that is never loaded
 grai restore maxfield
 ```
 
@@ -48,10 +48,10 @@ grai restore maxfield
 An agent reads only its own memory until you say otherwise:
 
 ```
-grai allow alan to read '*'            # everyone; the quotes stop the shell from changing it
-grai allow carl to read alan
-grai deny alan to read greta           # an exception
-grai access                            # the whole picture
+grai allow alan read '*'              # everyone; the quotes stop the shell from changing it
+grai allow carl read alan
+grai deny alan read greta             # an exception
+grai access                           # the whole picture
 ```
 
 Access means reading, never changing, and it covers memory, not instructions or conversations. grai also tells you about indirect ways: if Carl reads Alan and Alan reads everyone, what Alan writes down can reach Carl. The rules stay on this computer. grai shows a line in the conversation whenever one agent reads another.
