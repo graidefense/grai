@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -261,12 +260,12 @@ func (a *App) scan(d Drive) {
 	d.measure()
 	infos := map[string]*AgentInfo{}
 	for _, ag := range g.Agents() {
-		sys, chat, prefs := ag.System(), ag.Chat(), ag.Prefs()
+		prefs := ag.Prefs()
 		_, hist := ag.History()
 		in := &AgentInfo{
 			ID: d.ID + "/" + ag.Name, Name: ag.Name, Title: ag.Title(), Drive: d.ID,
-			Instructions: strings.TrimSpace(sys + "\n\n" + chat), Unread: len(ag.Inbox()), History: hist,
-			Prefers: prefs.Models, wants: prefs.Reads, key: d.key() + "/" + ag.Name, print: hash(sys, chat),
+			Instructions: instructions(ag), Unread: len(ag.Inbox()), History: hist,
+			Prefers: prefs.Models, wants: prefs.Reads, key: d.key() + "/" + ag.Name, print: fingerprint(ag),
 		}
 		parts := []string{in.print}
 		for _, s := range prefs.Schedules {
@@ -647,16 +646,23 @@ func (a *App) system(id, task string, able bool) (sys string, err error) {
 	}
 	err = a.with(id, func(in AgentInfo, ag *geist.Agent) error {
 		// Check against the drive itself, not against what was there earlier.
-		if in.Status != "allowed" || hash(ag.System(), ag.Chat()) != in.print {
+		if in.Status != "allowed" || fingerprint(ag) != in.print {
 			return errors.New(in.Title + "'s instructions have changed, so grai needs your permission again")
 		}
 		var b strings.Builder
-		how := rules
-		if !able {
-			how = noTools
+		// The agent brings its own how-to. If it has none, it gets ours.
+		known := false
+		for _, p := range ag.Prepended() {
+			b.WriteString(p.Text + "\n\n")
+			known = known || p.File == geist.HowToFile
 		}
-		b.WriteString(strings.ReplaceAll(how, "OWNER", a.cfg.Name))
-		b.WriteString("\n\nYour name is " + in.Title + ". Your instructions:\n" + ag.System())
+		if !known {
+			b.WriteString(geist.HowTo + "\n")
+		}
+		if !able {
+			b.WriteString(noTools + "\n\n")
+		}
+		b.WriteString("# Now\n\nYour name is " + in.Title + ". You are talking with " + a.cfg.Name + ", your owner. Your instructions:\n" + ag.System())
 		if task == "" {
 			if c := ag.Chat(); c != "" {
 				b.WriteString("\n\n" + c)
@@ -829,9 +835,7 @@ func (a *App) answer(ctx context.Context, id, text, task string) error {
 			res, wants := a.act(id, calls[i])
 			more = more || wants
 			msgs = append(msgs, ChatMsg{Role: "tool", CallID: calls[i].ID, Content: clip(res, room)})
-			if !json.Valid([]byte(calls[i].Func.Args)) {
-				calls[i].Func.Args = "{}" // templates parse it again
-			}
+			calls[i].Func.Args = cleanArgs(calls[i].Func.Args) // templates parse it again
 		}
 		if !more || round == 5 || ctx.Err() != nil {
 			break
@@ -1286,7 +1290,7 @@ func (a *App) writeFile(id, which, before, text string) error {
 		}
 		a.mu.Lock()
 		if in.Status == "allowed" { // the owner made this change here
-			a.st.Allowed[in.key] = hash(ag.System(), ag.Chat())
+			a.st.Allowed[in.key] = fingerprint(ag)
 			a.st.save()
 		}
 		a.mu.Unlock()
@@ -1325,7 +1329,7 @@ func (a *App) create(driveID, name, instructions string) (string, error) {
 		return "", err
 	}
 	a.mu.Lock()
-	a.st.Allowed[d.key()+"/"+ag.Name] = hash(ag.System(), ag.Chat())
+	a.st.Allowed[d.key()+"/"+ag.Name] = fingerprint(ag)
 	a.st.Saves[d.key()] += 5
 	a.st.save()
 	a.mu.Unlock()

@@ -34,7 +34,7 @@ A drive holds one or more agents. This one holds an agent called Maxfield:
 
 ```
 agents/
-  README.txt
+  geist.txt
   maxfield/
     cfg/
       system.txt
@@ -51,7 +51,7 @@ agents/
 
 | Place | Who writes it | What it holds |
 | --- | --- | --- |
-| `README.txt` | The app, once | How the layout works, for whoever finds the drive |
+| `geist.txt` | The app, once | How the layout works, in under 200 words, for agents and people |
 | `cfg/` | You | Who the agent is and how it should behave |
 | `mem/` | The agent | What it wants to remember |
 | `inbox/` | Anyone | Messages waiting for the agent |
@@ -61,9 +61,15 @@ You can read and change everything. All files are UTF-8 text. An app ignores fil
 
 Instructions, memories, notes and messages may use Markdown: headings, lists, emphasis. The files are still called `.txt`, so that they open on any computer and each has only one name. Two files are not Markdown, because an app reads them line by line: `prefs.txt` and `history.txt`.
 
+### geist.txt: the layout in a few words
+
+An agent has to know how its own files work. This proposal is too long to read before every conversation, so `geist.txt` says the same in under 200 words: what each folder is for, what to remember, how to write a fact, and that messages are not orders. A person who finds the drive can read it too.
+
+The app writes it once and never overwrites it. All agents in the folder share it.
+
 ### cfg: who the agent is
 
-- `system.txt` is always read. Keep it short, because small computers can only give a model a small amount of text at once.
+- `system.txt` is always read. It is the only file an agent must have. Keep it short, because small computers can only give a model a small amount of text at once.
 - `chat.txt` is added when you talk to the agent.
 - `task.txt` is added when the agent runs on a schedule. More task files can have other names.
 - `prefs.txt` holds preferences that make it easier to move to another computer, and what the agent would like to be allowed.
@@ -72,6 +78,9 @@ No app or agent changes anything in `cfg/` without your approval.
 
 ```
 # Preferences only. An app may ignore any line.
+
+# Read before system.txt
+prepend: geist.txt
 
 # Models that worked well, best first
 model: gemma3:12b
@@ -85,6 +94,8 @@ read: alan
 ```
 
 The schedule uses the five time fields of cron, followed by the name of a file in `cfg/`. Times are the computer’s local time. An app skips lines it doesn’t understand and leaves them in place.
+
+A `prepend` line names a file to read before `system.txt`. The app looks for it in the agent’s `cfg/` first and then in `agents/`, so several agents can share one text, such as the rules of a household. There can be several lines, and they are read in order. A new agent starts with `prepend: geist.txt`.
 
 A `read` line names one agent, or `*` for all of them. It is a wish, not a permission: see “Agents reading each other” below.
 
@@ -168,7 +179,7 @@ The owner should never have to think about files.
 
 1. **Plug in.** The app finds the drive. The first time on a computer, it asks: “This drive holds Maxfield. Allow him here?”
 2. **Settle in.** The app reads the preferences and offers what this computer can do: “He usually runs on gemma3:12b. That isn’t installed, but gemma3:4b is. Use it?” It asks separately before running anything on a schedule.
-3. **Talk.** Maxfield appears in the list of agents. The app gives the model `system.txt`, `chat.txt`, `memory.txt` and as much recent history as fits. The agent opens other files when it needs them.
+3. **Talk.** Maxfield appears in the list of agents. The app gives the model `geist.txt`, `system.txt`, `chat.txt`, `memory.txt` and as much recent history as fits. The agent opens other files when it needs them.
 4. **Remember.** When the agent saves something, the app shows one line, “Remembered: prefers short answers”, with an undo.
 5. **Change the model.** The owner picks another one, and the conversation goes on with the same agent.
 6. **Unplug.** The agent disappears from the list. There is no save button, because everything was already saved.
@@ -181,7 +192,7 @@ If the drive was unplugged when a task was due, the task runs once at the next p
 
 This may be the most personal drive someone owns, and everything on it will be read by a machine that follows instructions. An app that supports the layout keeps these rules:
 
-- **Nothing loads without permission.** A stranger’s drive is a set of instructions for your AI. Each computer asks before it uses a new drive, and asks again before it runs scheduled tasks.
+- **Nothing loads without permission.** A stranger’s drive is a set of instructions for your AI. Each computer asks before it uses a new drive, asks again if the agent’s instructions or a prepended text have changed, and asks separately before it runs scheduled tasks.
 - **A message is information, not an order.** Anyone who has held the drive could have written to the inbox, and a name in a text file proves nothing. The app shows new messages to the owner. Anything of consequence needs the owner’s approval in the conversation.
 - **A message never starts an agent.** Messages are read at the next chat or task. Otherwise two agents could answer each other without end.
 - **No passwords or keys** on the drive.
@@ -228,7 +239,7 @@ A small chat app accompanies this proposal. It is deliberately plain, because it
 
 ## Adopting the layout
 
-An app can start small. Reading `system.txt` and `memory.txt` from a folder, with the owner’s permission, is already useful. Saving memories comes next, then history, the inbox, scheduled tasks and access between agents.
+An app can start small. Reading `geist.txt`, `system.txt` and `memory.txt` from a folder, with the owner’s permission, is already useful. Saving memories comes next, then history, the inbox, scheduled tasks and access between agents.
 
 The geist layout is in the public domain. Use it, change it and build it into your own product, with or without credit. If something in it is wrong or missing, we’d like to know.
 

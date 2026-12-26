@@ -170,7 +170,30 @@ func TestExample(t *testing.T) {
 	if len(as) != 1 || len(as[0].Prefs().Schedules) != 1 || len(as[0].Inbox()) != 0 {
 		t.Fatal("the example is broken")
 	}
-	if s, _ := d.Read(readmeFile); s != readme {
-		t.Fatal("the example's README differs from the one grai writes")
+	if s, _ := d.Read("agents/" + HowToFile); s != HowTo {
+		t.Fatal("the example's geist.txt differs from the one grai writes")
+	}
+}
+
+func TestPrepend(t *testing.T) {
+	d, e := drive(t), drive(t)
+	a, _ := d.New("maxfield", "", "")
+	if p := a.Prepended(); len(p) != 1 || p[0].Text != strings.TrimSpace(HowTo) {
+		t.Fatal(p)
+	}
+	a.SetCfg("prefs.txt", "prepend: geist.txt\nprepend: house.txt\nprepend: own.txt\nprepend: ../x\nprepend: gone.txt\n")
+	a.SetCfg("own.txt", "own")
+	d.Write("agents/house.txt", "shared")
+	b, err := a.Copy(e, "bert") // what it shares must come along
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []*Agent{a, b} {
+		if p := x.Prepended(); len(p) != 3 || p[1].Text != "shared" || p[2].Text != "own" {
+			t.Fatal(x.Name, p)
+		}
+	}
+	if n := len(strings.Fields(HowTo)); n > 230 {
+		t.Fatal("geist.txt must stay extra small, but has words:", n)
 	}
 }

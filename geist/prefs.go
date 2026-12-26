@@ -10,6 +10,7 @@ import (
 // Prefs is what cfg/prefs.txt asks for. The computer decides.
 type Prefs struct {
 	Models    []string
+	Prepend   []string // files to read before system.txt
 	Reads     []string // agents whose memory it would like to read, or "*" for all
 	Schedules []Schedule
 }
@@ -33,6 +34,8 @@ func ParsePrefs(s string) Prefs {
 		switch strings.ToLower(strings.TrimSpace(k)) {
 		case "model":
 			p.Models = append(p.Models, v)
+		case "prepend":
+			p.Prepend = append(p.Prepend, v)
 		case "read":
 			p.Reads = append(p.Reads, strings.ToLower(v))
 		case "schedule":

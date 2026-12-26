@@ -29,6 +29,8 @@ The agent has six tools: `remember`, `forget`, `read_file`, `write_file`, `clear
 
 An agent can change only its own `mem/` and remove messages from its own inbox. It can't run programs, use the network or touch `cfg/`. A message to another agent waits for your approval.
 
+What it knows about all this comes from `geist.txt`, which `prefs.txt` names in a `prepend` line. It travels with the agent, so another app needs nothing more to explain the layout to a model. If the line or the file is missing, grai uses its built-in copy. If somebody has changed the file, grai shows it when it asks for permission.
+
 ## Access between agents
 
 The rules are in `~/.local/state/grai/state.json`, and one function, `mayRead`, decides. It asks three things: does a rule cover it, is the reader allowed on this computer, and is the other agent allowed too. The model is told only about the agents it may read, but the check doesn't depend on the model behaving: a request without permission gets the same answer as a file that doesn't exist.
@@ -44,7 +46,7 @@ These rules hold inside grai. They don't stop a person with the drive, or anothe
 
 These may be useful for a later draft of [geist.md](../geist.md).
 
-- **What permission covers.** It belongs to the exact text of `system.txt` and `chat.txt`. If they change anywhere but in grai on this computer, grai asks again. Permission for tasks also covers the schedule and the task files.
+- **What permission covers.** It belongs to the exact text of `system.txt`, `chat.txt` and every prepended file. The unchanged `geist.txt` doesn't count. If they change anywhere but in grai on this computer, grai asks again. Permission for tasks also covers the schedule and the task files.
 - **Same name twice.** Two drives can both hold a Maxfield. They are separate agents. If one is sent a message, you choose which.
 - **Who is who in `history.txt`.** A line whose name is the folder name is the agent. Everyone else is a person.
 - **Temporary files.** The new version of a file is written as `.geist-new-NAME` beside the old one, then renamed. Names that start with a dot are ignored when reading.

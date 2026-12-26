@@ -1,5 +1,8 @@
 # Preferences only. An app may ignore any line.
 
+# Read before system.txt
+prepend: geist.txt
+
 # Models that worked well, best first
 model: gemma4:12b
 model: gemma4:e4b

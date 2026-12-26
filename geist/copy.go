@@ -44,6 +44,12 @@ func (a *Agent) copyTo(b *Agent) error {
 	if err == nil {
 		err = copyDir(a.d, b.d, a.dir, b.dir, true)
 	}
+	// Texts it shared with others in agents/ go along, into its own cfg/.
+	for _, n := range a.Prefs().Prepend {
+		if s, e := a.d.Read("agents/" + n); err == nil && plainName(n) && n != HowToFile && e == nil && !a.d.Exists(a.p("cfg/"+n)) {
+			err = b.d.Write(b.p("cfg/"+n), s)
+		}
+	}
 	if err == nil {
 		err = b.d.Write(b.p(systemFile), system)
 	}

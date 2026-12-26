@@ -119,7 +119,7 @@ func (a *App) readOther(id, who, file string) string {
 	}
 	text := no
 	err := a.with(target.ID, func(in AgentInfo, ag *geist.Agent) error {
-		if hash(ag.System(), ag.Chat()) != in.print {
+		if fingerprint(ag) != in.print {
 			return errors.New("changed")
 		}
 		s, err := readMem(ag, file)

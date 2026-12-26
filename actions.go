@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/machdyne/grai/geist"
 )
 
 // The tools an agent has. They reach only its own mem/ and inbox, the memory
@@ -45,10 +47,44 @@ func parseArgs(s string) (x Args, ok bool) {
 	return x, true
 }
 
+// cleanArgs writes the arguments back as plain text values, so that nothing
+// odd a model made up, like a number of a thousand digits, upsets the server.
+func cleanArgs(s string) string {
+	x, _ := parseArgs(s)
+	m := map[string]string{}
+	for k, v := range map[string]string{"name": x.Name, "value": x.Value, "file": x.File, "text": x.Text, "to": x.To} {
+		if v != "" {
+			m[k] = v
+		}
+	}
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
 var secret = regexp.MustCompile(`(?i)\b(password|passwort|passphrase|api[ -]?key|private key|secret key|pin code)\b\s*(is|ist|=|:)|\b(sk|ghp|gho|xox[a-z]|AKIA)[-_]?[A-Za-z0-9]{16,}|-----BEGIN [A-Z ]*PRIVATE`)
 
-const rules = `You are talking with OWNER. Your instructions, your memory and this conversation are plain text files in a place OWNER owns, so you stay yourself when the computer, the app or the model changes.
+const noTools = `You can't save anything in this conversation, so don't say that you will remember something.`
 
-Use the remember tool for what will still matter in a month: names, preferences, decisions, plans. Do it without being asked, and answer normally as well. Skip small talk and whatever you already remember. Never keep passwords or keys.`
+// fingerprint covers every text that tells the agent who it is. Permission
+// belongs to exactly these texts.
+func fingerprint(ag *geist.Agent) string {
+	parts := []string{ag.System(), ag.Chat()}
+	for _, p := range ag.Prepended() {
+		if p.Text != strings.TrimSpace(geist.HowTo) { // grai's own text needs no permission
+			parts = append(parts, p.File, p.Text)
+		}
+	}
+	return hash(parts...)
+}
 
-const noTools = `You are talking with OWNER. You can't save anything in this conversation, so don't say that you will remember something.`
+// instructions is what the owner is shown before allowing an agent. The
+// standard geist.txt is left out, but not one that somebody has changed.
+func instructions(ag *geist.Agent) string {
+	s := strings.TrimSpace(ag.System() + "\n\n" + ag.Chat())
+	for _, p := range ag.Prepended() {
+		if p.Text != strings.TrimSpace(geist.HowTo) {
+			s += "\n\n" + p.File + ":\n" + p.Text
+		}
+	}
+	return s
+}
