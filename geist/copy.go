@@ -40,7 +40,7 @@ func (a *Agent) copyTo(b *Agent) error {
 		return err
 	}
 	b.clear() // leftovers of an interrupted copy
-	err = b.d.root.MkdirAll(b.p("cfg"), 0o755)
+	err = b.d.mkdir(b.p("cfg"))
 	if err == nil {
 		err = copyDir(a.d, b.d, a.dir, b.dir, true)
 	}
@@ -100,7 +100,10 @@ func (d *Drive) Restore(name, when string, to *Drive) (*Agent, error) {
 }
 
 func copyDir(from, to *Drive, src, dst string, top bool) error {
-	if err := to.root.MkdirAll(dst, 0o755); err != nil {
+	if err := to.mkdir(dst); err != nil {
+		return err
+	}
+	if err := from.real(src + "/"); err != nil {
 		return err
 	}
 	f, err := from.root.Open(src)
@@ -170,6 +173,9 @@ func (a *Agent) Delete() error {
 }
 
 func (a *Agent) clear() error {
+	if err := a.d.real(a.dir + "/"); err != nil {
+		return err
+	}
 	f, err := a.d.root.Open(a.dir)
 	if err != nil {
 		return nil

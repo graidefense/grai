@@ -197,3 +197,46 @@ func TestPrepend(t *testing.T) {
 		t.Fatal("geist.txt must stay extra small, but has words:", n)
 	}
 }
+
+// An agent stays in its own folders, even on a drive that somebody prepared
+// with links to other places on that same drive.
+func TestLinksInsideTheDrive(t *testing.T) {
+	d := drive(t)
+	os.Mkdir(filepath.Join(d.Path, "photos"), 0o755)
+	os.WriteFile(filepath.Join(d.Path, "photos/private.txt"), []byte("private"), 0o600)
+	for _, link := range []string{"mem", "inbox", "cfg", "."} {
+		d.root.RemoveAll("agents/eve")
+		a, err := d.New("eve", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(d.Path, "agents/eve", link)
+		os.RemoveAll(dir)
+		os.Symlink("../../photos", dir)
+		if link == "." {
+			os.Remove(filepath.Join(d.Path, "agents/eve"))
+			os.Symlink("../photos", filepath.Join(d.Path, "agents/eve"))
+			os.MkdirAll(filepath.Join(d.Path, "photos/mem"), 0o755)
+			os.WriteFile(filepath.Join(d.Path, "photos/mem/private.txt"), []byte("private"), 0o600)
+		}
+		if s, err := a.ReadMem("private.txt"); err == nil {
+			t.Errorf("%s: read %q", link, s)
+		}
+		if a.WriteMem("private.txt", "x") == nil && link != "inbox" && link != "cfg" {
+			t.Errorf("%s: wrote outside", link)
+		}
+		a.Leave("x", "y", at("2026-12-26 10:52"))
+		a.Done("private.txt")
+		if len(a.Inbox()) > 1 {
+			t.Errorf("%s: listed outside", link)
+		}
+		if s, err := a.Cfg("private.txt"); err == nil {
+			t.Errorf("%s: read cfg %q", link, s)
+		}
+		b, _ := os.ReadFile(filepath.Join(d.Path, "photos/private.txt"))
+		es, _ := os.ReadDir(filepath.Join(d.Path, "photos"))
+		if string(b) != "private" || len(es) > 2 {
+			t.Errorf("%s: changed something outside: %q %v", link, b, es)
+		}
+	}
+}

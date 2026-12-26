@@ -49,8 +49,32 @@ func Open(dir string) (*Drive, error) {
 
 func (d *Drive) Close() error { return d.root.Close() }
 
+var errLink = errors.New("a folder there is a link, and agents may not follow links")
+
+// real refuses paths in which any folder is a link. os.Root keeps us on the
+// drive, and this keeps an agent in its own folders on it.
+func (d *Drive) real(name string) error {
+	for i, c := range name {
+		if c != '/' {
+			continue
+		}
+		if st, err := d.root.Lstat(name[:i]); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil // nothing there yet, so nothing to follow
+			}
+			return err
+		} else if !st.IsDir() {
+			return errLink
+		}
+	}
+	return nil
+}
+
 // Read returns a regular file as text. Links, devices and pipes are refused.
 func (d *Drive) Read(name string) (string, error) {
+	if err := d.real(name); err != nil {
+		return "", err
+	}
 	st, err := d.root.Lstat(name)
 	if err != nil {
 		return "", err
@@ -74,7 +98,7 @@ func (d *Drive) Read(name string) (string, error) {
 
 func (d *Drive) Exists(name string) bool {
 	st, err := d.root.Lstat(name)
-	return err == nil && st.Mode().IsRegular()
+	return err == nil && d.real(name) == nil && st.Mode().IsRegular()
 }
 
 // Write replaces a file safely. The new version is written completely and
@@ -83,6 +107,9 @@ func (d *Drive) Exists(name string) bool {
 // nil, the data is on the drive.
 func (d *Drive) Write(name, text string) error {
 	dir := path.Dir(name)
+	if err := d.real(name); err != nil {
+		return err
+	}
 	if st, err := d.root.Lstat(name); err == nil && !st.Mode().IsRegular() {
 		return fmt.Errorf("%s is not an ordinary file", name)
 	}
@@ -109,7 +136,17 @@ func (d *Drive) Write(name, text string) error {
 	return friendly(d.sync(dir))
 }
 
+func (d *Drive) mkdir(dir string) error {
+	if err := d.real(dir + "/"); err != nil {
+		return err
+	}
+	return friendly(d.root.MkdirAll(dir, 0o755))
+}
+
 func (d *Drive) Remove(name string) error {
+	if err := d.real(name); err != nil {
+		return err
+	}
 	if err := d.root.Remove(name); err != nil {
 		return friendly(err)
 	}
@@ -141,6 +178,9 @@ func friendly(err error) error {
 }
 
 func (d *Drive) names(dir string, wantDir bool) []string {
+	if d.real(dir+"/") != nil {
+		return nil
+	}
 	f, err := d.root.OpenFile(dir, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil
@@ -216,7 +256,7 @@ func (a *Agent) SetCfg(name, text string) error {
 }
 
 func (a *Agent) write(dir, name, text string) error {
-	if err := a.d.root.MkdirAll(a.p(dir), 0o755); err != nil {
+	if err := a.d.mkdir(a.p(dir)); err != nil {
 		return friendly(err)
 	}
 	return a.d.Write(a.p(dir+"/"+name), text)
@@ -340,7 +380,7 @@ func (d *Drive) New(name, instructions, model string) (*Agent, error) {
 			return nil, err
 		}
 	}
-	return a, friendly(d.root.MkdirAll(a.p("inbox"), 0o755))
+	return a, d.mkdir(a.p("inbox"))
 }
 
 func (a *Agent) exists() bool { return a.d.Exists(a.p("cfg/system.txt")) }
@@ -350,7 +390,7 @@ const HowToFile = "geist.txt"
 
 // prepare makes agents/, the only thing an app puts on a drive.
 func (d *Drive) prepare() error {
-	if err := d.root.MkdirAll("agents", 0o755); err != nil || d.Exists("agents/"+HowToFile) {
+	if err := d.mkdir("agents"); err != nil || d.Exists("agents/"+HowToFile) {
 		return friendly(err)
 	}
 	return d.Write("agents/"+HowToFile, HowTo)

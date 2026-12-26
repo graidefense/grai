@@ -56,7 +56,8 @@ These may be useful for a later draft of [geist.md](../geist.md).
 
 ## Safety, and its limits
 
-- **Strangers' drives.** All access goes through Go's `os.Root`, so a link on the drive can't reach other files on the computer. Only ordinary files up to 1 MB are read.
+- **Outside the agent's folder.** An agent's tools reach its own `mem/` and inbox, the `mem/` of agents it may read, and, once you approve, another agent's inbox. File names can't contain folders. All access goes through Go's `os.Root`, which keeps it on the drive, and links are refused at every step, which keeps it in the agent's folders.
+- **Strangers' drives.** Only ordinary files up to 1 MB are read.
 - **Pulling the drive out.** A file is written completely and synced, then renamed, then the folder is synced. FAT has no journal, so the rename itself is a very short moment of risk.
 - **Unplugging.** The agent, its conversation and its undo steps are dropped, and llama-server is stopped if it had read them. If Ollama ran the model, grai tells it to unload it. Freed memory is returned to the system, though fragments can survive until it is reused. Text already printed in a terminal stays there.
 - **Records on this computer.** `~/.local/state/grai/state.json` holds agents' names, fingerprints of what you allowed, access rules, chosen models, task times and a count of writes. It holds no instructions, memories or messages.
