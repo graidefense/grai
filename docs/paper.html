@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>geist: a plain-text layout for AI agents</title>
+<meta name="author" content="GRAI LLC">
+<meta name="description" content="A plain-text layout for keeping an AI agent on a computer or a removable drive">
+<style>
+/* The look of geist.pdf. Pandoc puts the text of GEIST.md in here, and
+   WeasyPrint makes the pages. Run: make paper */
+@page {
+  size: A4; margin: 24mm 27mm 24mm;
+  @bottom-left { content: "geist, layout version 1"; font: 8pt Inter, sans-serif; color: #696969; }
+  @bottom-right { content: counter(page) " / " counter(pages); font: 8pt Inter, sans-serif; color: #696969; }
+}
+@page :first { margin-top: 20mm; }
+html { font: 9.6pt/1.5 Inter, "Noto Sans", "DejaVu Sans", sans-serif; color: #000; hyphens: manual; }
+body { margin: 0; counter-reset: section; }
+.mark { width: 12mm; height: 12mm; display: block; margin-bottom: 15mm; }
+h1 { font-size: 40pt; line-height: 1; font-weight: 400; letter-spacing: -.02em; margin: 0 0 4mm; }
+h1 + p { font-size: 14pt; line-height: 1.35; margin: 0 0 4mm; max-width: 125mm; }
+h1 + p + p { color: #696969; margin: 0 0 11mm; }
+h2 { font-size: 14pt; line-height: 1.25; font-weight: 600; margin: 9mm 0 2.5mm; break-after: avoid; counter-reset: sub; }
+h2:not(#abstract) { counter-increment: section; }
+h2:not(#abstract)::before { content: counter(section); display: inline-block; width: 9mm; font-weight: 400; color: #696969; }
+h3 { font-size: 10.5pt; font-weight: 600; margin: 6mm 0 1.8mm; break-after: avoid; counter-increment: sub; }
+h3::before { content: counter(section) "." counter(sub); display: inline-block; width: 9mm; font-weight: 400; color: #696969; }
+p { margin: 0 0 2.6mm; orphans: 3; widows: 3; }
+ul, ol { margin: 0 0 3mm; padding-left: 5.5mm; }
+li { margin-bottom: 1.1mm; }
+li p { margin: 0; }
+a { color: inherit; text-decoration: underline; text-decoration-color: #a8a8a8; text-decoration-thickness: .5pt; }
+strong { font-weight: 600; }
+code, pre { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; }
+pre { margin: 0 0 4mm; padding: 3mm 4mm; line-height: 1.45; background: #f1f1f1; break-inside: avoid; white-space: pre-wrap; }
+pre code { font-size: 7.8pt; }
+table { width: 100%; border-collapse: collapse; margin: 1mm 0 4.5mm; font-size: 8.8pt; line-height: 1.4; }
+thead { border-bottom: .8pt solid #000; }
+th { text-align: left; font-weight: 600; }
+th, td { padding: 1.3mm 4mm 1.3mm 0; vertical-align: top; }
+td { border-bottom: .4pt solid #cfcfcf; }
+tr { break-inside: avoid; }
+td:first-child { white-space: nowrap; }
+colgroup { display: none; }
+body > p:last-child { margin-top: 8mm; color: #696969; }
+</style>
+</head>
+<body>
+<img class="mark" src="icon.svg" alt="GRAI">
+$body$
+</body>
+</html>

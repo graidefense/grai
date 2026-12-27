@@ -28,7 +28,7 @@ var forms = map[string]struct {
 	"new": {2, "new NAME [PLACE]"}, "move": {2, "move NAME PLACE"}, "copy": {3, "copy NAME PLACE [NEWNAME]"},
 	"edit": {1, "edit NAME"}, "give": {1000, "give NAME FILE"}, "files": {1, "files NAME"},
 	"backup": {2, "backup NAME [PLACE]"}, "restore": {3, "restore NAME [DATE] [PLACE]"}, "remove": {1, "remove NAME"},
-	"allow": {3, "allow NAME [read NAME] or allow NAME run"}, "deny": {3, "deny NAME [read NAME] or deny NAME run"},
+	"allow": {3, "allow NAME [read NAME] or allow NAME run or allow NAME web"}, "deny": {3, "deny NAME [read NAME] or deny NAME run or deny NAME web"},
 }
 
 func check(cmd string, args []string) error {
@@ -210,6 +210,17 @@ func manage(c Client, cmd string, args []string) error {
 			}
 			return nil
 		}
+		if args[1] == "web" && len(args) == 2 {
+			if err := c.post("web", Request{Agent: a.ID, Yes: cmd == "allow"}, nil); err != nil {
+				return err
+			}
+			if cmd == "allow" {
+				fmt.Printf("%s may now ask to open web pages. You see each address first.\n", a.Title)
+			} else {
+				fmt.Println(a.Title + " may no longer open web pages.")
+			}
+			return nil
+		}
 		target := arg(args, 2)
 		if args[1] != "read" || target == "" {
 			return check(cmd, make([]string, 9))
@@ -348,6 +359,12 @@ func showAccess(c Client) error {
 		}
 		if r.Runs {
 			reads += "; runs commands in the sandbox"
+		}
+		if r.Web {
+			reads += "; may ask to open web pages"
+			if len(r.Sites) > 0 {
+				reads += ", and always those of " + strings.Join(r.Sites, ", ")
+			}
 		}
 		if len(r.Asks) > 0 {
 			reads += "  (asks for: " + strings.Join(r.Asks, ", ") + ")"

@@ -153,6 +153,7 @@ type View struct {
 	Ollama   bool              `json:"ollama"` // Ollama is running and can run its own models
 	OnCPU    bool              `json:"on_cpu"`
 	Pending  []Pending         `json:"pending"`
+	Opening  []*Opening        `json:"opening"`
 	Jobs     []Event           `json:"jobs"`
 	Last     string            `json:"last"`
 	Remote   string            `json:"remote,omitempty"` // server that conversations are sent to
@@ -176,6 +177,7 @@ func (a *App) view() View {
 	if v.GPUs == nil {
 		v.GPUs = []GPU{}
 	}
+	v.Opening = append([]*Opening{}, a.opening...)
 	if v.Pending == nil {
 		v.Pending = []Pending{}
 	}
@@ -195,6 +197,7 @@ func (a *App) view() View {
 			if in.Drive == id {
 				c := *in
 				c.Files, c.Reads = workFiles(c.ID), []string{}
+				c.Web, c.Sites = a.mayOpen(in), append([]string{}, a.st.Access[in.key].Sites...)
 				c.Runs, c.Everyone = a.mayRun(in), a.st.Access[in.key].Everyone
 				for _, x := range a.agents {
 					if a.mayRead(in, x) {
@@ -321,6 +324,9 @@ func (s *server) api() http.Handler {
 		return "/file/" + t, nil
 	})
 	post("remove-file", func(q Request) (any, error) { return nil, a.removeFile(q.Agent, q.Name) })
+	post("web", func(q Request) (any, error) { return nil, a.setWeb(q.Agent, q.Yes) })
+	post("open", func(q Request) (any, error) { return nil, a.answerOpening(q.ID, q.Text) })
+	post("forget-site", func(q Request) (any, error) { return nil, a.forgetSite(q.Agent, q.Name) })
 	post("run", func(q Request) (any, error) { return nil, a.setRun(q.Agent, q.Yes) })
 	post("read-access", func(q Request) (any, error) { return a.setAccess(q.Agent, q.Text, q.Yes) })
 	post("settings", func(q Request) (any, error) { return a.settings(), nil })

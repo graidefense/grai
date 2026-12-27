@@ -18,6 +18,8 @@ type Rule struct {
 	Allow    []string `json:"allow,omitempty"` // agent keys
 	Deny     []string `json:"deny,omitempty"`  // exceptions to everyone
 	Run      bool     `json:"run,omitempty"`   // may run commands in the sandbox
+	Web      bool     `json:"web,omitempty"`   // may open web pages, after asking
+	Sites    []string `json:"sites,omitempty"` // except for these, which it always may
 }
 
 // everyone stands for all agents. A star can't be an agent's name, but any
@@ -33,7 +35,7 @@ func (r Rule) covers(key string) bool {
 
 // setRule stores a rule, or nothing if it allows nothing.
 func (a *App) setRule(key string, r Rule) {
-	if r.Everyone || r.Run || len(r.Allow) > 0 {
+	if r.Everyone || r.Run || r.Web || len(r.Allow) > 0 {
 		a.st.Access[key] = r
 	} else {
 		delete(a.st.Access, key)
@@ -185,7 +187,7 @@ func (a *App) setAccess(readerID, target string, yes bool) ([]string, error) {
 	r.Allow, r.Deny = slices.Clone(r.Allow), slices.Clone(r.Deny)
 	same := func(k string) func(string) bool { return func(x string) bool { return x == k } }
 	if target == everyone {
-		r = Rule{Everyone: yes, Run: r.Run}
+		r = Rule{Everyone: yes, Run: r.Run, Web: r.Web, Sites: r.Sites}
 	} else {
 		var key string
 		if t := a.agents[target]; t != nil {
@@ -260,6 +262,8 @@ type AccessRow struct {
 	Agent string   `json:"agent"`
 	Reads []string `json:"reads"`
 	Runs  bool     `json:"runs"`
+	Web   bool     `json:"web"`
+	Sites []string `json:"sites"`
 	Asks  []string `json:"asks"`
 }
 
@@ -281,7 +285,7 @@ func (a *App) accessView() AccessView {
 		if x.Status != "allowed" {
 			continue
 		}
-		row := AccessRow{Agent: a.handle(x), Asks: x.Wishes, Runs: a.st.Access[x.key].Run}
+		row := AccessRow{Agent: a.handle(x), Asks: x.Wishes, Runs: a.st.Access[x.key].Run, Web: a.st.Access[x.key].Web, Sites: a.st.Access[x.key].Sites}
 		r := a.st.Access[x.key]
 		if r.Everyone {
 			s := everyone

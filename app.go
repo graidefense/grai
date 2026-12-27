@@ -27,6 +27,8 @@ type AgentInfo struct {
 	Instructions string     `json:"instructions"`
 	Files        []FileInfo `json:"files"`
 	Runs         bool       `json:"runs"`     // may run commands
+	Web          bool       `json:"web"`      // may open web pages
+	Sites        []string   `json:"sites"`    // without asking
 	Everyone     bool       `json:"everyone"` // may read every agent's memory
 	Reads        []string   `json:"reads"`    // IDs of agents here whose memory it may read
 	Unread       int        `json:"unread"`
@@ -88,6 +90,8 @@ type App struct {
 	mem      map[string][]geist.Line // conversations that aren't kept in a file
 	undos    map[string]undo
 	pending  []Pending
+	opening  []*Opening
+	pages    map[string]*webPage // the last page of each agent
 	models   []Model
 	gpus     []GPU
 	running  map[string]context.CancelFunc
@@ -121,7 +125,7 @@ func newApp() (*App, error) {
 		cfg: cfg, st: loadState(), drives: map[string]Drive{}, agents: map[string]*AgentInfo{},
 		declined: map[string]string{}, busyScan: map[string]time.Time{}, mem: map[string][]geist.Line{},
 		undos: map[string]undo{}, running: map[string]context.CancelFunc{}, queued: map[string]string{}, jobs: map[string]Event{},
-		started: time.Now(), tidied: map[string]bool{}, toolless: map[string]bool{}, ollamaOnly: map[string]bool{}, turn: make(chan struct{}, 1), subs: map[chan Event]bool{},
+		started: time.Now(), tidied: map[string]bool{}, toolless: map[string]bool{}, pages: map[string]*webPage{}, ollamaOnly: map[string]bool{}, turn: make(chan struct{}, 1), subs: map[chan Event]bool{},
 	}, nil
 }
 
@@ -263,6 +267,7 @@ func (a *App) dropAgent(id string) {
 	delete(a.queued, id)
 	delete(a.declined, id)
 	delete(a.tidied, id)
+	delete(a.pages, id)
 	for k, u := range a.undos {
 		if u.agent == id {
 			delete(a.undos, k)
@@ -862,8 +867,14 @@ func (a *App) system(id, task string, able bool) (sys string, err error) {
 		if able {
 			b.WriteString(a.sharedText(id))
 			a.mu.Lock()
-			run := a.mayRun(a.agents[id])
+			run, web := a.mayRun(a.agents[id]), a.mayOpen(a.agents[id])
 			a.mu.Unlock()
+			if web {
+				b.WriteString(strings.ReplaceAll(webHelp, "OWNER", a.me()))
+				if run {
+					b.WriteString(" Pages you open are kept in /work/web, as .html and .txt.")
+				}
+			}
 			if run {
 				b.WriteString(strings.ReplaceAll(runHelp, "OWNER", a.me()) + filesText(id))
 			}
@@ -923,6 +934,22 @@ func prompt(sys, name string, hist []geist.Line, last string, limit int) []ChatM
 	return msgs
 }
 
+// makeRoom shortens the oldest results of tools when an exchange with many of
+// them would no longer fit. The newest always stays.
+func makeRoom(msgs []ChatMsg, limit int) {
+	total := 0
+	for _, m := range msgs {
+		total += tokens(m.Content)
+	}
+	for i := 0; i < len(msgs)-1 && total > limit; i++ {
+		if m := &msgs[i]; m.Role == "tool" && len(m.Content) > 300 {
+			total -= tokens(m.Content)
+			m.Content = clip(m.Content, 200) + "\n(The rest was left out to make room.)"
+			total += tokens(m.Content)
+		}
+	}
+}
+
 func (a *App) answer(ctx context.Context, id, text, task string, cut int) error {
 	hist, err := a.messages(id)
 	if err != nil {
@@ -938,6 +965,7 @@ func (a *App) answer(ctx context.Context, id, text, task string, cut int) error 
 	if _, err := a.system(id, task, true); err != nil { // before a model is loaded for nothing
 		return err
 	}
+	ctx = context.WithValue(ctx, turnKey{}, turnInfo{text, task})
 	be, cfg, err := a.backend(ctx, id)
 	if err != nil {
 		return err
@@ -946,7 +974,7 @@ func (a *App) answer(ctx context.Context, id, text, task string, cut int) error 
 		be.Tools = false // nobody is there to remember
 	}
 	a.mu.Lock()
-	be.Run = a.mayRun(a.agents[id])
+	be.Run, be.Web = a.mayRun(a.agents[id]), a.mayOpen(a.agents[id])
 	a.mu.Unlock()
 	name := "assistant"
 	if id != "" {
@@ -1027,12 +1055,16 @@ func (a *App) answer(ctx context.Context, id, text, task string, cut int) error 
 		for i := range calls {
 			res, wants := a.act(ctx, id, calls[i])
 			more = more || wants
-			msgs = append(msgs, ChatMsg{Role: "tool", CallID: calls[i].ID, Content: clip(res, room)})
+			if calls[i].Func.Name != "fetch_page" { // that one has parts of its own
+				res = clip(res, room)
+			}
+			msgs = append(msgs, ChatMsg{Role: "tool", CallID: calls[i].ID, Content: res})
 			calls[i].Func.Args = cleanArgs(calls[i].Func.Args) // templates parse it again
 		}
-		if !more || round == 5 && !be.Run || round == 15 || ctx.Err() != nil {
+		if !more || round == 5 && !be.Run && !be.Web || round == 15 || ctx.Err() != nil {
 			break
 		}
+		makeRoom(msgs, limit)
 	}
 	var lines []geist.Line
 	if text != "" {
@@ -1127,6 +1159,12 @@ func (a *App) act(ctx context.Context, id string, c ToolCall) (string, bool) {
 	case "send_message":
 		a.propose(id, x.To, x.Text)
 		return "The person you talk with is being asked.", false
+	case "fetch_page":
+		out, e := a.open(ctx, id, x.URL, x.Part)
+		if e != nil {
+			return "Not done: " + e.Error(), true
+		}
+		return out, true
 	case "run_command":
 		out, e := a.run(ctx, id, x.Command)
 		if e != nil {
@@ -1266,6 +1304,7 @@ func (a *App) undo(key string) error {
 
 // ask is a silent exchange with the agent about its own files.
 func (a *App) ask(ctx context.Context, id string, be Backend, request string) (string, []ToolCall, error) {
+	be.Run, be.Web = false, false
 	sys, err := a.system(id, "", be.Tools)
 	if err != nil {
 		return "", nil, err
@@ -1580,6 +1619,7 @@ func (a *App) clear(id string) error {
 	}
 	a.mu.Lock()
 	delete(a.mem, id)
+	delete(a.pages, id)
 	a.mu.Unlock()
 	wipe(workDir(id))
 	a.emit(Event{Type: "cleared", Agent: id})

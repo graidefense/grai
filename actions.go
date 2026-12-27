@@ -24,16 +24,22 @@ var tools = json.RawMessage(`[
 // runTool is offered as well to agents that may run commands.
 var runTool = json.RawMessage(`{"type":"function","function":{"name":"run_command","description":"Run a shell command in your sandbox, without network, and see what it prints.","parameters":{"type":"object","properties":{"command":{"type":"string","description":"for example: awk -F, '{s+=$2} END {print s}' data.csv"}},"required":["command"]}}}`)
 
-func toolList(run bool) json.RawMessage {
-	if !run {
-		return tools
+// webTool is offered to agents that may open web pages.
+var webTool = json.RawMessage(`{"type":"function","function":{"name":"fetch_page","description":"Open a web page and read its text. Long pages come in parts.","parameters":{"type":"object","properties":{"url":{"type":"string","description":"the address, or the number of a link on the page you opened last"},"part":{"type":"string","description":"which part of a long page, for example 2"}},"required":["url"]}}}`)
+
+func toolList(run, web bool) json.RawMessage {
+	all := string(bytes.TrimSuffix(bytes.TrimSpace(tools), []byte("]")))
+	if run {
+		all += "," + string(runTool)
 	}
-	all := bytes.TrimSuffix(bytes.TrimSpace(tools), []byte("]"))
-	return json.RawMessage(string(all) + "," + string(runTool) + "]")
+	if web {
+		all += "," + string(webTool)
+	}
+	return json.RawMessage(all + "]")
 }
 
 // Args holds the arguments of any tool.
-type Args struct{ Name, Value, File, Text, To, Command string }
+type Args struct{ Name, Value, File, Text, To, Command, URL, Part string }
 
 // parseArgs accepts a number or yes/no where text was asked for, because
 // models send "value": 42 when the value is 42.
@@ -44,7 +50,7 @@ func parseArgs(s string) (x Args, ok bool) {
 	if d.Decode(&m) != nil {
 		return x, false
 	}
-	for k, p := range map[string]*string{"name": &x.Name, "value": &x.Value, "file": &x.File, "text": &x.Text, "to": &x.To, "command": &x.Command} {
+	for k, p := range map[string]*string{"name": &x.Name, "value": &x.Value, "file": &x.File, "text": &x.Text, "to": &x.To, "command": &x.Command, "url": &x.URL, "part": &x.Part} {
 		switch v := m[k].(type) {
 		case nil:
 		case string:
@@ -64,7 +70,7 @@ func parseArgs(s string) (x Args, ok bool) {
 func cleanArgs(s string) string {
 	x, _ := parseArgs(s)
 	m := map[string]string{}
-	for k, v := range map[string]string{"name": x.Name, "value": x.Value, "file": x.File, "text": x.Text, "to": x.To, "command": x.Command} {
+	for k, v := range map[string]string{"name": x.Name, "value": x.Value, "file": x.File, "text": x.Text, "to": x.To, "command": x.Command, "url": x.URL, "part": x.Part} {
 		if v != "" {
 			m[k] = v
 		}

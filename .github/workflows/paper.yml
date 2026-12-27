@@ -1,0 +1,27 @@
+# Builds the PDF whenever the proposal changes. The newest one is always at
+# https://github.com/graidefense/grai/releases/download/paper/geist.pdf
+name: paper
+on:
+  push:
+    branches: [main]
+    paths: [GEIST.md, docs/paper.html, icon.svg, Makefile, .github/workflows/paper.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: paper
+jobs:
+  pdf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pandoc weasyprint fonts-inter fonts-dejavu-core
+      - run: make paper
+      - name: Put it where the links lead
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view paper >/dev/null 2>&1 ||
+            gh release create paper --latest=false --title "The geist proposal" --notes "The newest version of GEIST.md as a PDF, built on every change."
+          gh release upload paper geist.pdf --clobber

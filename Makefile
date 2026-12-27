@@ -25,7 +25,18 @@ dist: test
 	done
 	cd dist && sha256sum *.tar.gz > SHA256SUMS
 
-clean:
-	rm -rf grai dist
+# The proposal as a PDF. On Debian and Ubuntu:
+# sudo apt install pandoc weasyprint fonts-inter fonts-dejavu-core
+paper: geist.pdf
 
-.PHONY: test install dist clean
+geist.pdf: GEIST.md docs/paper.html icon.svg
+	@command -v pandoc >/dev/null && command -v weasyprint >/dev/null || \
+		{ echo "This needs two programs: sudo apt install pandoc weasyprint fonts-inter fonts-dejavu-core"; exit 1; }
+	pandoc GEIST.md --from gfm --to html5 --template docs/paper.html --metadata title=geist --output paper.tmp.html
+	weasyprint paper.tmp.html $@
+	rm -f paper.tmp.html
+
+clean:
+	rm -rf grai dist geist.pdf paper.tmp.html
+
+.PHONY: test install dist paper clean

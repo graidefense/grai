@@ -83,6 +83,7 @@ button:disabled { opacity: .5; cursor: default; }
 .me { max-width: min(85%, 36rem); background: var(--steel); padding: 7px 12px; border-radius: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .do { display: flex; gap: 14px; min-height: 22px; font-size: 13px; opacity: 0; }
 .msg:hover .do, .msg:focus-within .do, .msg.last .do { opacity: 1; }
+.do .change { display: flex; gap: 14px; }
 .do button { color: var(--soft); text-decoration: none; }
 .do button:hover { color: var(--blue); text-decoration: underline; }
 .msg:not(.last) .retry, .busy .retry, .busy .change { display: none; }
@@ -329,7 +330,7 @@ const place = label => label === "This computer" ? "this computer" : label;
 function may(a) {
   const reads = a.everyone ? "every agent's memory" + (S.agents.some(x => x !== a && allowed(x) && !a.reads.includes(x.id)) ? ", with exceptions" : "")
     : a.reads.length ? a.reads.map(id => agent(id).title + "'s").join(" and ") + " memory" : "only its own memory";
-  return "It may read " + reads + ". It may " + (a.runs ? "" : "not ") + "run commands.";
+  return "It may read " + reads + ". It may " + (a.runs ? "" : "not ") + "run commands. It may " + (a.web ? "ask to open web pages." : "not open web pages.");
 }
 
 const goodbye = a => sheet(s => {
@@ -404,6 +405,7 @@ async function prefs(tab, said) {
       const ok = S.agents.filter(allowed);
       part("", el("p", { textContent: "An agent gets nothing here until you allow it. If its instructions are changed elsewhere, grai asks you again and its permissions start over." }),
         el("p", { textContent: "Commands run in a sandbox. There is no network in it, and nothing of this computer but its programs, the files you gave the agent, and the memory it may read." }),
+        el("p", { textContent: "Web pages are opened by grai, not by the agent. You see each address first, because an address can carry words from an agent's memory to a site. Always allow a site only if you trust it with that." }),
         v.sandbox && el("div", { className: "warn", textContent: "Commands can't run here yet. " + v.sandbox }));
       for (const a of S.agents) {
         const d = drive(a.drive), yes = allowed(a), t = a.title;
@@ -414,13 +416,15 @@ async function prefs(tab, said) {
           named(opt("Allowed on this computer", "", sw(yes, c => go(() => api("allow", { agent: a.id, yes: c.checked })))), "allowed on this computer"),
           !yes && a.instructions && el("details", {}, el("summary", { textContent: "Its instructions" }), el("p", { textContent: a.instructions, style: "white-space:pre-wrap" })),
           yes && named(opt("Run commands", "", Object.assign(sw(a.runs, c => go(() => api("run", { agent: a.id, yes: c.checked }))), { disabled: !!v.sandbox && !a.runs })), "run commands"),
+          yes && named(opt("Open web pages", "", sw(a.web, c => go(() => api("web", { agent: a.id, yes: c.checked })))), "open web pages"),
+          yes && a.sites.length > 0 && el("div", {}, el("span", { textContent: "Always, without asking" }), ...a.sites.map(x => { const b = btn("Remove", go(() => api("forget-site", { agent: a.id, name: x }))); b.setAttribute("aria-label", t + ": remove " + x); return el("div", { className: "opt", style: "margin:4px 0" }, el("span", { textContent: x }), b); })),
           yes && a.task_status && named(opt("Run its scheduled tasks", a.tasks.map(x => x.when).join("; "), sw(a.task_status === "allowed", c => go(() => api("tasks", { agent: a.id, yes: c.checked })))), "scheduled tasks"),
           yes && el("div", {}, el("span", { textContent: "Read the memory of" }), el("div", { className: "ticks" }, read("*", "every agent, now and later", a.everyone),
             ...ok.filter(x => x !== a).map(x => read(x.id, x.title + (twice(x) ? " on " + drive(x.drive).label : ""), a.reads.includes(x.id))))));
       }
       if (!S.agents.length) part("", el("p", { textContent: "No agent is here." }));
       if (v.absent.length) part("Not plugged in now", el("p", { textContent: "These agents are allowed when they come back." }),
-        ...v.absent.map(x => { const b = btn("Forget", go(() => api("forget-agent", { name: x.key }))); b.setAttribute("aria-label", "Forget " + x.name); return el("div", { className: "opt" }, el("span", { textContent: x.name + (x.runs ? ", may run commands" : "") }), b); }));
+        ...v.absent.map(x => { const b = btn("Forget", go(() => api("forget-agent", { name: x.key }))); b.setAttribute("aria-label", "Forget " + x.name); return el("div", { className: "opt" }, el("span", { textContent: x.name + (x.runs ? ", may run commands" : "") + (x.web ? ", may open web pages" : "") }), b); }));
     },
     backups() {
       const ok = S.agents.filter(allowed);
@@ -536,7 +540,7 @@ function message(text, mine, time = "") {
   body.title = time;
   const copy = btn("Copy", attempt(async () => { await navigator.clipboard.writeText(m.raw); copy.textContent = "Copied"; setTimeout(() => copy.textContent = "Copy", 1200); }), "link");
   const m = el("div", { className: "msg" + (mine ? " mine" : "") }, body, el("div", { className: "do" }, copy,
-    mine ? btn("Edit", () => rewrite(m), "link change") : btn("Retry", attempt(() => retry(m)), "link retry")));
+    mine ? el("span", { className: "change" }, btn("Edit", () => rewrite(m), "link"), btn("Resend", attempt(() => resend(m)), "link")) : btn("Retry", attempt(() => retry(m)), "link retry")));
   m.raw = text;
   return m;
 }
@@ -554,6 +558,9 @@ function retry(m) {
   if (i < 0) throw new Error("There is no message to answer again.");
   return askAgain(ms[i], ms[i].raw);
 }
+// resend sends a message again. The last one gets a new answer in place of the
+// old one. An earlier one goes to the end, so that nothing is lost.
+const resend = m => all().filter(x => x.classList.contains("mine")).pop() === m ? askAgain(m, m.raw) : api("chat", { agent: cur || "", text: m.raw });
 function rewrite(m) {
   const old = [...m.childNodes], later = all().length - all().indexOf(m) > 2;
   const t = el("textarea", { value: m.raw, rows: Math.min(8, m.raw.split("\n").length + 1) });
@@ -651,6 +658,7 @@ function permission(a) {
   if (a.status === "declined") $("log").firstChild.querySelector("p").textContent = "You said not now. You can still change your mind:";
 }
 
+const noWeb = new Set();
 function asks(a) {
   document.querySelectorAll(".ask.now").forEach(e => e.remove());
   if (a && a.status === "allowed" && a.task_status === "ask") put(el("div", { className: "ask now" },
@@ -662,6 +670,16 @@ function asks(a) {
     el("p", { textContent: a.title + " does that with commands. They run in a sandbox, without network, and reach nothing on this computer but these files, its programs and the memory " + a.title + " may read. You can take this back in the security settings." }),
     el("div", { className: "row" }, btn("Allow commands", attempt(() => api("run", { agent: a.id, yes: true })), "act"),
       btn(a.files.length > 1 ? "Remove the files" : "Remove the file", attempt(async () => { for (const f of a.files) await api("remove-file", { agent: a.id, name: f.name }); })))));
+  const mine = all().filter(m => m.classList.contains("mine")).pop();
+  if (allowed(a) && !a.web && mine && /\bhttps?:\/\/\S|\bwww\.\S/i.test(mine.raw) && !noWeb.has(a.id)) put(el("div", { className: "ask now" },
+    el("h2", { textContent: "Let " + a.title + " open web pages?" }),
+    el("p", { textContent: "You see each address before it is opened, except those in your own messages. Pages can only be read: " + a.title + " can't sign in or fill in forms. You can take this back in the security settings." }),
+    el("div", { className: "row" }, btn("Allow, and ask again", attempt(async () => { await api("web", { agent: a.id, yes: true }); if (!busy.has(a.id)) await askAgain(mine, mine.raw); }), "act"),
+      btn("Not now", () => { noWeb.add(a.id); asks(a); }))));
+  for (const o of S.opening) put(el("div", { className: "ask now" },
+    el("h2", { textContent: o.from + " wants to open a web page" }), el("blockquote", { textContent: o.url, style: "overflow-wrap:anywhere" }),
+    o.sends && el("p", { textContent: "The whole address is sent to " + o.site + ". Look whether it holds anything private." }),
+    el("div", { className: "row" }, btn("Open it", attempt(() => api("open", { id: o.id, text: "once" })), "act"), btn("Always open " + o.site, attempt(() => api("open", { id: o.id, text: "always" }))), btn("No", attempt(() => api("open", { id: o.id, text: "" }))))));
   for (const p of S.pending || []) put(el("div", { className: "ask now" },
     el("h2", { textContent: p.from + " wants to leave a message for " + p.to }), el("blockquote", { textContent: p.text }),
     el("div", { className: "row" }, ...p.choices.map(c => btn("Deliver" + (p.choices.length > 1 && agent(c) ? " to " + drive(agent(c).drive).label : " it"), attempt(() => api("send", { id: p.id, agent: c })), "act")),

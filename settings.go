@@ -36,6 +36,7 @@ type Absent struct {
 	Key  string `json:"key"`
 	Name string `json:"name"`
 	Runs bool   `json:"runs"`
+	Web  bool   `json:"web"`
 }
 
 func (a *App) settings() SettingsView {
@@ -67,7 +68,7 @@ func (a *App) settings() SettingsView {
 	}
 	for k := range a.st.Allowed {
 		if !here[k] {
-			v.Absent = append(v.Absent, Absent{k, keyName(k), a.st.Access[k].Run})
+			v.Absent = append(v.Absent, Absent{k, keyName(k), a.st.Access[k].Run, a.st.Access[k].Web})
 		}
 	}
 	sort.Slice(v.Absent, func(i, j int) bool { return v.Absent[i].Name+v.Absent[i].Key < v.Absent[j].Name+v.Absent[j].Key })

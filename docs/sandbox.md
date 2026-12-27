@@ -10,6 +10,7 @@ An agent that you allow gets the tool `run_command`. grai starts each command wi
 | `/mem` | The agent's memory, read only. It changes through `remember`, where you see it and can undo it |
 | `/others/NAME` | The memory of agents it may read, read only |
 | `/usr`, `/bin`, `/lib` | Your installed programs, read only |
+| `/work/web` | The pages it opened, as `.html` and `.txt` |
 | `/tmp` | Empty for each command, at most 64 MB |
 
 Everything else is missing: your home folder, `/etc`, the agent's instructions, other agents and other drives. There is no network at all, not even to this computer. The environment is empty.
@@ -18,7 +19,7 @@ A command may take 60 seconds, 20 seconds of processor time for each process and
 
 ## Why there is no network
 
-A sandbox protects your computer from the agent. It doesn't protect the agent's memory, because the agent has to read that. With a network, a sentence hidden in some file could make a model send the memory away in one command.
+A sandbox protects your computer from the agent. It doesn't protect the agent's memory, because the agent has to read that. With a network, a sentence hidden in some file could make a model send the memory away in one command. Web pages are opened by grai instead, where you can see the address: see [web.md](web.md).
 
 ## If it doesn't start
 

@@ -8,7 +8,7 @@ grai is a small chat program for Linux. It runs open models on your own computer
 
 This repository holds two things:
 
-- **[GEIST.md](GEIST.md)**, a proposal for the layout of those files. It is in the public domain, and any chat app may adopt it.
+- **[GEIST.md](GEIST.md)**, a proposal for the layout of those files, also as a [PDF](https://github.com/graidefense/grai/releases/download/paper/geist.pdf). It is in the public domain, and any chat app may adopt it.
 - **grai**, a program that uses it. One binary, no dependencies beyond Go's standard library, no vendored code.
 
 ## Try it
@@ -82,6 +82,16 @@ The files are copied to a temporary folder on this computer, never to the drive.
 
 Commands run in a sandbox made by [bubblewrap](https://github.com/containers/bubblewrap), which Flatpak uses too. Inside it there is no network, and nothing of your computer but its programs, these files and the memory the agent may read. Install it with `sudo apt install bubblewrap`, `sudo dnf install bubblewrap` or `sudo pacman -S bubblewrap`. See [docs/sandbox.md](docs/sandbox.md).
 
+## Web pages
+
+An agent can read web pages if you allow it. The window asks the first time you send it an address, or use the terminal:
+
+```
+grai allow alan web
+```
+
+grai opens the page and gives the agent its text. You see every address before it is opened and choose **Open it**, **Always open** that site, or **No**. Addresses that you wrote yourself are opened without a question. The agent can follow links and search Wikipedia, but it can't sign in, fill in forms or reach your own network. See [docs/web.md](docs/web.md).
+
 ## Settings
 
 **grai settings**, at the bottom of the list of agents, holds everything that isn't about one agent: your name, start at login, models and engine, what each agent may do, and backups. **Settings** beside an agent's name holds its model, instructions, home and backups. The commands on this page do the same things.
@@ -128,9 +138,10 @@ grai recognises all of them and mounts them if your desktop doesn't. Everything 
 - An agent reads another's memory only if you allowed it.
 - Messages in an agent's inbox are treated as information, not as orders.
 - An agent runs commands only if you allowed it, and only in a sandbox without network.
+- An agent opens web pages only if you allowed it, and you see each new address first.
 - Scheduled tasks need a separate yes on each computer.
 - When a drive is unplugged, the agent is dropped and the engine that read it is stopped.
-- There is no telemetry and no account. grai goes online only to download the engine or a model, or to use a server you set.
+- There is no telemetry and no account. grai goes online only to download the engine or a model, to use a server you set, or to open a web page that you agreed to.
 
 [docs/design.md](docs/design.md) explains how each of these works and where the limits are. The most important limit: the files are not encrypted, so whoever finds the drive can read it.
 

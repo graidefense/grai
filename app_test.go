@@ -993,7 +993,7 @@ func TestAddresses(t *testing.T) {
 	}
 	// The example in GEIST.md must be true.
 	doc, _ := os.ReadFile("GEIST.md")
-	_, ex, _ := strings.Cut(string(doc), "not a syntax of our own:\n\n```\n")
+	_, ex, _ := strings.Cut(string(doc), "may say when the fact was written.\n\n```\n")
 	ex, _, _ = strings.Cut(ex, "```")
 	for addr, v := range map[string]string{"birthday": "4 May (2026-11-02)", "database:k": "v", "garden:south wall": "room for two rows (2026-12-26)", "garden:tools:spade": "in the shed", "spade": "in the shed"} {
 		if f, err := lookup(ex, addr); err != nil || f == nil || f.value != v {

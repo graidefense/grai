@@ -183,7 +183,7 @@ func say(c Client, text string) error {
 		switch e.Type {
 		case "delta":
 			fmt.Print(e.Text)
-		case "action", "notice":
+		case "action", "notice", "asks":
 			fmt.Fprintln(os.Stderr, "\n["+e.Text+"]")
 		case "error":
 			return bad(e.Text)
@@ -200,6 +200,7 @@ const termHelp = `  /agents          who is here          /use N        talk to 
   /memory          what it remembers    /undo         take back the last memory
   /model [NAME]    show or change       /prefer       save it as the agent's preference
   /send yes|no     message to another agent
+  /open yes|always|no  a web page that the agent wants to open
   /access          who may read whose memory
   /allow NAME read NAME, /deny NAME read NAME
   /window          open the window      /clear        empty the conversation
@@ -335,6 +336,16 @@ func chat(c Client) error {
 		if n > 3 {
 			note(fmt.Sprintf("%d more agents are waiting. See /agents, or let them all in with /allow all", n-3))
 		}
+		for _, o := range v.Opening {
+			if !asked[o.ID] {
+				asked[o.ID] = true
+				s := fmt.Sprintf("%s wants to open this page:\n  %s\n", o.From, o.URL)
+				if o.Sends {
+					s += "The whole address is sent to " + o.Site + ".\n"
+				}
+				note(s + "Open it? /open yes, /open always (for " + o.Site + ") or /open no")
+			}
+		}
 		for _, p := range v.Pending {
 			if !asked[p.ID] {
 				asked[p.ID] = true
@@ -395,7 +406,7 @@ func chat(c Client) error {
 				}
 				return nil
 			}
-			if (word == "/allow" || word == "/deny") && (strings.Contains(arg, " read ") || strings.HasSuffix(arg, " run")) || word == "/access" {
+			if (word == "/allow" || word == "/deny") && (strings.Contains(arg, " read ") || strings.HasSuffix(arg, " run") || strings.HasSuffix(arg, " web")) || word == "/access" {
 				if err := manage(c, word[1:], strings.Fields(arg)); err != nil {
 					note(err.Error())
 				}
@@ -456,6 +467,15 @@ func chat(c Client) error {
 					err = bad("/tasks yes or /tasks no")
 				} else {
 					err = c.post("tasks", Request{Agent: cur, Yes: arg == "yes"}, nil)
+				}
+			case "/open":
+				answer, ok := map[string]string{"yes": "once", "always": "always", "no": ""}[arg]
+				if len(v.Opening) == 0 {
+					err = bad("no page is waiting")
+				} else if !ok {
+					err = bad("/open yes, /open always or /open no")
+				} else {
+					err = c.post("open", Request{ID: v.Opening[0].ID, Text: answer}, nil)
 				}
 			case "/send":
 				if len(v.Pending) == 0 {

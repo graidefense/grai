@@ -17,6 +17,7 @@ window ───┘   127.0.0.1 only        └─ llama-server (separate progra
 | `facts.go` | Names and values in `memory.txt` |
 | `access.go` | Who may read whose memory |
 | `sandbox.go`, `files.go` | Commands, and the files they work on |
+| `web.go`, `readable.go` | Opening web pages, and turning them into text |
 | `settings.go` | Settings that hold for all agents |
 | `manage.go`, `commands.go` | Moving, copying, backups, and their commands |
 | `engine.go`, `models.go` | llama.cpp, downloads, the Hugging Face and Ollama caches |
@@ -29,7 +30,7 @@ The agent has six tools: `remember`, `forget`, `read_file`, `write_file`, `delet
 
 `remember` takes a name and a value and writes a Markdown list item, `- favourite colour: green (2026-12-26)`. Headings group facts, so `database:k` is the item `k` under the heading `database`. `read_file` takes such an address as well, also for an agent whose memory may be read: `alan/database:k`. Using a name again replaces the line where it stands. So memory works like a small key-value database, but it is a text file that any person, model or editor can read, and it fits on a 256 KB drive. Other text, and anything in a code block, is left alone. `facts.go` holds all of this.
 
-An agent can change only its own `mem/` and remove messages from its own inbox. It can't use the network or touch `cfg/`. If you allow it, it gets a seventh tool, `run_command`, which works in a [sandbox](sandbox.md). A message to another agent waits for your approval.
+An agent can change only its own `mem/` and remove messages from its own inbox. It can't touch `cfg/`. Two more tools need your permission: `run_command`, which works in a [sandbox](sandbox.md) without network, and `fetch_page`, for which grai [opens web pages](web.md). A message to another agent waits for your approval.
 
 What it knows about all this comes from `geist.txt`, which `prefs.txt` names in a `prepend` line. It travels with the agent, so another app needs nothing more to explain the layout to a model. If the line or the file is missing, grai uses its built-in copy. If somebody has changed the file, grai shows it when it asks for permission.
 

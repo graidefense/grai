@@ -1,36 +1,24 @@
 # geist
 
-A plain-text layout for keeping an AI agent on a drive you own
+A plain-text layout for keeping an AI agent on a computer or a removable drive
 
-Proposal, draft 2, 26 December 2026
+Draft 3, 27 December 2026. Describes layout version 1.
 
-## Summary
+## Abstract
 
-An AI agent is more than the model that runs it. Its instructions, its memory and its history with you are what make it the same agent tomorrow. Today those usually sit inside one app, on one computer or on someone else’s server.
+What makes an AI agent the same agent tomorrow is not its model but its instructions, its memory and its recent history. Most apps keep these in a private format on one computer or server. geist is a folder layout that keeps them in plain text files, so that the app, the computer and the model can each be replaced. It works on any file system, including a USB drive that is moved between computers. This document defines the files, who may write them, and what an app must do when it finds them.
 
-We propose geist, a small, plain-text layout for keeping them on a drive you own. The name is the German word for mind or spirit. Plug the drive in and your agent is there. Unplug it and the agent leaves with you. The app, the computer and the model can all be replaced.
+In the rules below, *must* marks what other apps and the owner’s safety depend on, *should* what is strongly advised, and *may* what is optional. The *owner* is the person who controls the files and the computer.
 
-geist is meant for any chat app to adopt. It needs no special hardware, no account and no permission.
+## Design rules
 
-## The problem
+1. **Fix little.** The layout defines names, instructions, memories and messages. Anything tied to a model, an app or a computer is only a preference or stays off the drive.
+2. **Plain text.** Every file can be read and changed with a text editor.
+3. **One writer per place.** The owner, the agent, the app and visitors each have their own place to write.
+4. **A file is a switch.** An optional feature is on if its file exists. Without `history.txt`, no history is kept.
+5. **The computer decides.** A drive can state wishes. It can’t grant itself anything.
 
-People change models often and apps sometimes. Each change can mean starting again with an assistant that has forgotten them.
-
-We think this will matter more as capable models run on ordinary computers. A model is a file that anyone can download, and next year’s will probably be better. What can’t be downloaded again is what your agent has learned from working with you.
-
-Game consoles solved a similar problem with the memory card. You could take your progress to a friend’s house, because the save belonged to you and not to the console. An agent deserves the same.
-
-## Principles
-
-1. **Don’t guess the future.** The layout fixes only what we expect to stay true: agents have names, instructions and memories, and both people and models can read text. Anything tied to a particular model, app or computer stays off the drive or is only a preference.
-2. **Plain text.** Every file opens in any text editor. If all the software is gone, the agent can still be read. The text may use Markdown, which reads well with or without software that knows it.
-3. **One writer per place.** You, the agent, the app and visitors each have their own place to write, so nobody overwrites anybody else.
-4. **If the file is there, the feature is on.** Optional features have no hidden switches. Delete the history file and no history is kept.
-5. **The computer asks first.** A drive can say what an agent would like. The owner decides what happens on each computer.
-
-## The layout
-
-A drive holds one or more agents. This one holds an agent called Maxfield:
+## Layout
 
 ```
 agents/
@@ -45,38 +33,38 @@ agents/
       memory.txt
     inbox/
     history.txt
+    backups/
 ```
 
-`agents/` is the only thing an app puts on the drive, so the drive can hold whatever else you like. The folder name is the agent’s name. Only `system.txt` is required, and a folder without it is not an agent.
-
-| Place | Who writes it | What it holds |
+| Path | Written by | Contents |
 | --- | --- | --- |
-| `geist.txt` | The app, once | How the layout works, in under 200 words, for agents and people |
-| `cfg/` | You | Who the agent is and how it should behave |
-| `mem/` | The agent | What it wants to remember |
-| `inbox/` | Anyone | Messages waiting for the agent |
-| `history.txt` | The app | The recent conversation |
+| `geist.txt` | app, once | The layout in under 200 words, for agents and people |
+| `cfg/system.txt` | owner | Instructions. The only required file |
+| `cfg/chat.txt` | owner | Added to the instructions in a conversation |
+| `cfg/task.txt` | owner | Added when the agent runs on a schedule. Other names are possible |
+| `cfg/prefs.txt` | owner | Preferences and wishes |
+| `mem/memory.txt` | agent | What it remembers. Always read |
+| `mem/*` | agent | Longer notes, opened when needed |
+| `inbox/*` | anyone | Messages, one file each |
+| `history.txt` | app | The recent conversation |
+| `backups/*` | app | Dated copies, never loaded |
 
-You can read and change everything. All files are UTF-8 text. An app ignores files it doesn’t know, leaves them in place and never deletes them, so others can add to the layout without breaking it.
+- `agents/` lies at the top of a drive or in any folder. An app must not write beside it.
+- The name of a folder in `agents/` is the agent’s name. A folder without `cfg/system.txt` is not an agent.
+- Files are UTF-8 text with names ending in `.txt`. They may contain Markdown, except `prefs.txt` and `history.txt`, which are read line by line.
+- An app must leave files and lines that it doesn’t know as they are.
+- An app must not change `cfg/` without the owner’s approval.
+- An app must not follow symbolic links on a drive.
 
-Instructions, memories, notes and messages may use Markdown: headings, lists, emphasis. The files are still called `.txt`, so that they open on any computer and each has only one name. Two files are not Markdown, because an app reads them line by line: `prefs.txt` and `history.txt`.
+## Files
 
-### geist.txt: the layout in a few words
+### geist.txt
 
-An agent has to know how its own files work. This proposal is too long to read before every conversation, so `geist.txt` says the same in under 200 words: what each folder is for, what to remember, how to write a fact, and that messages are not orders. A person who finds the drive can read it too.
+Tells an agent how its own files work, and tells a person who finds the drive what it is. The app writes it if it is missing and doesn’t overwrite it. All agents in the folder share it.
 
-The app writes it once and never overwrites it. All agents in the folder share it.
+The first line is `# geist 1`. The number is the version of the layout. It changes only if files change their meaning, not with the wording. A missing number means 1. An app that finds a higher number than it knows may read the files but should not write to them. The number is no proof of anything, because anyone can write it.
 
-Its first line is `# geist 1`. The number is the version of the layout, and this proposal describes version 1. It stays the same as long as the files keep their meaning, however the wording changes or the app grows. Without a number it is 1. An app that finds a higher number than it knows can still show the texts, but shouldn’t write to them. The number says how to handle the files. It is no reason to trust them, because anyone can write it.
-
-### cfg: who the agent is
-
-- `system.txt` is always read. It is the only file an agent must have. Keep it short, because small computers can only give a model a small amount of text at once.
-- `chat.txt` is added when you talk to the agent.
-- `task.txt` is added when the agent runs on a schedule. More task files can have other names.
-- `prefs.txt` holds preferences that make it easier to move to another computer, and what the agent would like to be allowed.
-
-No app or agent changes anything in `cfg/` without your approval.
+### prefs.txt
 
 ```
 # Preferences only. An app may ignore any line.
@@ -85,8 +73,8 @@ No app or agent changes anything in `cfg/` without your approval.
 prepend: geist.txt
 
 # Models that worked well, best first
-model: gemma3:12b
-model: gemma3:4b
+model: gemma4:12b
+model: gemma4:e4b
 
 # Monday to Saturday at 08:07
 schedule: 7 8 * * 1-6  task.txt
@@ -95,17 +83,20 @@ schedule: 7 8 * * 1-6  task.txt
 read: alan
 ```
 
-The schedule uses the five time fields of cron, followed by the name of a file in `cfg/`. Times are the computer’s local time. An app skips lines it doesn’t understand and leaves them in place.
+| Key | Value |
+| --- | --- |
+| `prepend` | A file to read before `system.txt`, looked for in `cfg/` and then in `agents/`. Lines apply in order |
+| `model` | A model that worked well, best first |
+| `schedule` | The five time fields of cron in local time, then a file in `cfg/` |
+| `read` | An agent whose memory this one would like to read, or `*` for all |
 
-A `prepend` line names a file to read before `system.txt`. The app looks for it in the agent’s `cfg/` first and then in `agents/`, so several agents can share one text, such as the rules of a household. There can be several lines, and they are read in order. A new agent starts with `prepend: geist.txt`.
+Keys may repeat. Lines that start with `#` are comments. A new agent starts with `prepend: geist.txt`.
 
-A `read` line names one agent, or `*` for all of them. It is a wish, not a permission: see “Agents reading each other” below.
+### memory.txt
 
-### mem: what the agent remembers
+Free text, because its reader is a language model. When it gets long, the app should ask the agent to tidy it.
 
-`memory.txt` is always read. We don’t define its contents, because its reader is a language model and ordinary sentences are enough. The agent may keep other files beside it and say so in `memory.txt`: “Notes about the garden are in garden.txt.” When `memory.txt` gets long, the app asks the agent to tidy it.
-
-An app may keep single facts as list items with a name and a value, grouped by headings. This is ordinary Markdown, not a syntax of our own:
+Single facts may be written as Markdown list items with a name, a colon and a value, at any depth. A date in brackets may say when the fact was written.
 
 ```
 - birthday: 4 May (2026-11-02)
@@ -121,7 +112,7 @@ An app may keep single facts as list items with a name and a value, grouped by h
 - spade: in the shed
 ```
 
-A fact is any list item with a colon after its name, at any depth of a list. The date says when it was written, and is optional. Its address is the headings above it and its name, joined by colons:
+The address of a fact is the headings above it and its name, joined by colons:
 
 | Address | Value |
 | --- | --- |
@@ -130,20 +121,18 @@ A fact is any list item with a colon after its name, at any depth of a list. The
 | `garden:south wall` | room for two rows |
 | `garden:tools:spade` | in the shed |
 
-- **Remember.** A new value replaces the old one where it stands. A new fact goes under its heading, which is added if it is missing. A fact without a heading goes above the first one.
-- **Forget.** The line is removed.
-- **Read.** An agent can ask for one fact instead of a whole file. If it may read Alan’s memory, `alan/database:k` works too.
-- **Short addresses.** Headings may be left out while the rest is unique: `spade` is enough here. If several facts fit, the app changes none of them and names them all. Capitals and emphasis don’t matter.
+- **Set.** A new value replaces the old one in place. A new fact goes under its heading, which is added if it is missing. A fact without a heading goes above the first heading.
+- **Delete.** The line is removed.
+- **Match.** Capitals and emphasis are ignored. Headings may be left out while the rest is unique. If several facts match, nothing is changed.
+- **Other agents.** `alan/database:k` is a fact in Alan’s memory.
 
-That gives the agent a small database that is still a text file. All other text is just as valid, and an app leaves it alone.
+All other text in the file is left alone.
 
-### inbox: messages for the agent
+### inbox
 
-Each message is one text file with any name. A file that is there is unread. When the agent has dealt with it, it removes the file and keeps what matters in `mem/`. To reply to another agent, it writes to that agent’s inbox.
+Each message is one text file with any name. A file that exists is unread. The agent removes it when it has dealt with it. Agents reply by writing to each other’s inboxes, and a person can leave a message with any text editor.
 
-Because a message is only a text file, you can leave one from any computer, even without an app that knows this layout.
-
-### history.txt: the recent conversation
+### history.txt
 
 ```
 # max 32 KB
@@ -151,99 +140,66 @@ Because a message is only a text file, you can leave one from any computer, even
 [2026-12-26 10:52] maxfield: You were choosing seeds for the spring.
 ```
 
-The first line sets the size limit, so every app keeps to the same one. Further lines of the same message are indented. When the file is full, the app removes the oldest whole messages until it is about half full. Before that, the agent gets to look at them and move what matters to `mem/`.
+The first line sets the size limit for every app. Each message starts with a local time and a name, and its further lines are indented by two spaces. A message whose name is the folder’s name is the agent’s. When the file is full, the app removes the oldest whole messages until it is about half full. It should first show them to the agent, so that what matters can move to `mem/`.
 
-## One home
+## Operation
 
-An agent lives in one place: a folder on a computer, or a drive. The layout is the same in both, so moving an agent means copying its folder and then deleting the original.
+**Loading.** The model receives, in this order: the prepended files, `system.txt`, then `chat.txt` or the task file, `memory.txt`, and as much recent history as fits. The agent opens other files with tools.
 
-- **Move.** The agent has a new home. What the owner decided about it on this computer goes with it.
-- **Copy.** There are now two agents. They share a past, but what one learns the other doesn’t know.
-- **Backup.** A copy that no app loads. It lies in the agent’s folder, in `backups/`, under its date: `agents/maxfield/backups/2026-12-26-1052/`. It can also be on a drive where the agent doesn’t live. The folder there then holds only `backups/`. Moving, copying or deleting an agent leaves its backups where they are.
+**Writing.** An app must write the new version of a file completely, and force it onto the drive, before it replaces the old one. A drive can be pulled out at any moment. It should tell the owner that something is remembered only after that, and offer to undo it.
 
-An app doesn’t keep two homes in step by itself. If an agent were alive in both, each would learn different things.
+**Moving.** An agent has one home. To move it, copy its folder and then delete the original. A copy that stays is a second agent. An app must not keep two homes in step, because each copy would learn different things.
 
-## Agents reading each other
+**Backups.** A backup is a copy in `agents/NAME/backups/DATE/`, for example `2026-12-26-1052`. It can also lie on another drive, in a folder that holds nothing but `backups/`. Moving or deleting an agent leaves its backups in place.
 
-By default an agent reads only its own `mem/`. The owner can let one agent read the memory of another, or of everyone: “Alan can read everyone’s memory, Carl can only read Alan’s.”
+**Schedules.** A task that was missed because the drive was away runs once at the next plug-in. Each computer keeps its own record of the last run.
 
-- **Only reading, and only `mem/`.** Instructions, conversations and inboxes stay private, and no agent changes another’s files.
-- **Each computer decides.** The rules are kept on the computer, not on the drive, because a drive can’t vouch for itself. A `read` line in `prefs.txt` lets an agent ask for access on a new computer.
-- **New instructions, new decision.** If an agent’s instructions were changed elsewhere, its access ends until the owner grants it again.
-- **Reading passes things on.** If Carl reads Alan, and Alan reads everyone, Carl can learn whatever Alan writes down about the others. An app tells the owner when a rule opens such a way.
-- **What was read can’t be unread.** Taking access back stops further reading. It doesn’t remove what the agent has already noted.
+**Local choices.** Permissions, the model in use and the record of tasks belong to the computer and are not written to the drive. The owner may save a model as the agent’s preference.
 
-The app enforces these rules. They hold between agents, not against a person: whoever holds a drive can read all of it.
+## Access between agents
 
-## What it looks like in an app
+By default an agent reads only its own `mem/`. The owner may let it read the `mem/` of one other agent or of all.
 
-The owner should never have to think about files.
+- Access is read-only. It never covers `cfg/`, `history.txt` or `inbox/`.
+- The rules are kept on the computer. A `read` line in `prefs.txt` is a request.
+- If an agent’s instructions change elsewhere, its access ends until the owner grants it again.
+- Reading passes things on. If Carl reads Alan, and Alan reads everyone, then what Alan notes can reach Carl. An app should say so when a rule opens such a way.
 
-1. **Plug in.** The app finds the drive. The first time on a computer, it asks: “This drive holds Maxfield. Allow him here?”
-2. **Settle in.** The app reads the preferences and offers what this computer can do: “He usually runs on gemma3:12b. That isn’t installed, but gemma3:4b is. Use it?” It asks separately before running anything on a schedule.
-3. **Talk.** Maxfield appears in the list of agents. The app gives the model `geist.txt`, `system.txt`, `chat.txt`, `memory.txt` and as much recent history as fits. The agent opens other files when it needs them.
-4. **Remember.** When the agent saves something, the app shows one line, “Remembered: prefers short answers”, with an undo.
-5. **Change the model.** The owner picks another one, and the conversation goes on with the same agent.
-6. **Unplug.** The agent disappears from the list. There is no save button, because everything was already saved.
+## Safety
 
-Choices made on a computer stay on that computer. If the owner picks a smaller model on a laptop, the main computer isn’t affected. A button, “Save as Maxfield’s preference”, updates `prefs.txt` when that is what they want.
+A drive from someone else is a set of instructions for a machine that follows instructions. An app must therefore:
 
-If the drive was unplugged when a task was due, the task runs once at the next plug-in, however many times it was missed. Each computer keeps its own record of when a task last ran.
+1. **Ask before loading.** Ask on each computer before it uses an agent, and again if the instructions or a prepended text have changed.
+2. **Ask before running.** Ask separately before it runs scheduled tasks.
+3. **Treat messages as information.** An inbox proves nothing about the sender. A message must not start an agent, and anything of consequence needs the owner’s approval.
+4. **Keep nothing.** Hold no copy after the drive is unplugged, except a backup that the owner asked for.
+5. **Keep other files off the drive.** Files that an agent works on belong in a temporary place on the computer.
+6. **Store no passwords or keys** in any of these files.
 
-## Safety and privacy
+The app enforces these rules between agents. They don’t protect the files from a person who holds the drive. The layout doesn’t encrypt, so owners who need that should use an encrypted drive or folder. If the model runs on a server, the instructions and the memory are sent there.
 
-This may be the most personal drive someone owns, and everything on it will be read by a machine that follows instructions. An app that supports the layout keeps these rules:
+## Storage
 
-- **Working files stay off the drive.** If an app gives an agent tools for other files, it keeps those files in a temporary place. A small drive holds what the agent is, not what it is working on.
-- **Nothing loads without permission.** A stranger’s drive is a set of instructions for your AI. Each computer asks before it uses a new drive, asks again if the agent’s instructions or a prepended text have changed, and asks separately before it runs scheduled tasks.
-- **A message is information, not an order.** Anyone who has held the drive could have written to the inbox, and a name in a text file proves nothing. The app shows new messages to the owner. Anything of consequence needs the owner’s approval in the conversation.
-- **A message never starts an agent.** Messages are read at the next chat or task. Otherwise two agents could answer each other without end.
-- **No passwords or keys** on the drive.
-- **The app keeps no copy** of the agent after the drive is unplugged, except a backup the owner asked for.
-- **Pulling the drive out must not damage it.** The app writes the new version of a file completely before it replaces the old one, and shows “Remembered” only once the data is on the drive.
+Any drive or folder works. An agent needs little space but many small writes, and its memory should last for decades. Flash memory wears with each erase and slowly loses its charge. Ferroelectric memory (F-RAM) needs no erasing.
 
-Two things the layout can’t do by itself:
-
-- **It doesn’t encrypt.** Whoever finds the drive can read it. Owners who need more should use an encrypted drive or folder.
-- **It doesn’t keep a conversation local.** With a model on your own computer, the text can stay there. With an online model, the agent’s instructions and memory are sent to that provider.
-
-## Where to keep it
-
-Any folder works: a USB stick, a memory card or a folder on your computer. An app should support all of them.
-
-The storage does make a difference, though. An agent’s memory is small, it is rewritten constantly, and it should last for decades. Ferroelectric memory, or F-RAM, suits all three. It writes without delay and tolerates far more rewriting than flash or EEPROM.
-
-Machdyne makes a USB drive with this kind of memory, [Kaltstahl](https://machdyne.com/product/kaltstahl-storage-device/). It appears as an ordinary drive and holds 256 KB, or roughly 40,000 English words. The memory is rated for a trillion write cycles, and to keep its data for 95 years at 55°C or over 200 years at 35°C.
-
-That is room for several agents with their instructions, memories and recent history. It is not room for years of full transcripts, large documents or search indexes. Indexes can be rebuilt from the text, so they belong on the computer.
+One example is [Kaltstahl](https://machdyne.com/product/kaltstahl-storage-device/) by Machdyne, a separate company with the same founder as GRAI. It is a USB drive with 256 KB of F-RAM, rated for 10¹² write cycles and for 95 years at 55 °C or over 200 years at 35 °C. That holds several agents with their memories and recent history, but not full transcripts or search indexes, which can be rebuilt from the text on the computer.
 
 ## Related work
 
-We didn’t invent the idea of keeping an agent in files. Several projects describe an agent’s identity and memory in text files such as [SOUL.md and MEMORY.md](https://github.com/aeonfun/soul.md). Letta published [Agent File](https://github.com/letta-ai/agent-file), a format for saving a whole agent. What we add is a layout for a drive that is passed between apps and computers: who may write where, what each computer decides, and what happens when you plug it in.
+Several projects describe an agent in text files, among them [SOUL.md and MEMORY.md](https://github.com/aeonfun/soul.md). Letta’s [Agent File](https://github.com/letta-ai/agent-file) is a format for a whole agent in one file. geist adds rules for a drive that moves between apps and computers: who writes where, what each computer decides, and what happens at plug-in.
 
-There is early evidence that memory carries over between models. In a [2026 pilot study](https://arxiv.org/html/2605.11032) of 50 tasks and three pairs of models, agents that received another model’s memory kept 84 to 88 percent of its task success on average. Without the memory it was 35 percent. The author calls the results “directional rather than definitive”.
+In a [pilot study](https://arxiv.org/html/2605.11032) from 2026 with 50 tasks and three pairs of models, agents that received another model’s memory kept 84 to 88 percent of its success on average, compared with 35 percent without it. The author calls the results “directional rather than definitive”.
 
-## Limits and open questions
+## Open questions
 
-- **The model still matters.** A weaker model follows the same instructions less faithfully. The files carry who the agent is, not how capable it is.
-- **Small computers read little at once.** Ollama, for example, [defaults to about 4,000 tokens](https://github.com/ollama/ollama/blob/main/docs/context-length.mdx), or roughly 3,000 words, on computers with less than 24 GB of graphics memory. That includes the conversation.
-- **Encryption.** Should the layout define a standard way to lock an agent, and can that be done without making it unreadable in 50 years?
-- **Two computers at once.** An agent has one home, but a synchronised folder is in several places. The layout doesn’t say yet what happens when two copies change.
-- **Pictures and sound.** The layout is text only. Agents may one day need to remember more than words.
+- **Encryption.** Can the layout define a lock that can still be opened in 50 years?
+- **Conflicts.** What should happen when a synchronised folder holds two versions of an agent?
+- **Pictures and sound.** The layout is text only.
 
-## The demo
+## Adoption
 
-A small chat app accompanies this proposal. It is deliberately plain, because its purpose is to show what this feature could look like inside the apps people already use. It shows four things:
+An app can start by reading `geist.txt`, `system.txt` and `memory.txt`, with the owner’s permission. Saving memories comes next, then history, the inbox, schedules and access between agents. [grai](https://graidefense.com/grai/) is a complete example for Linux, and its Go package `geist` can be used on its own.
 
-1. Plug in the drive, and Maxfield appears.
-2. Tell him something, and he remembers it.
-3. Change the model in the middle of the conversation, and he is still Maxfield.
-4. Unplug the drive, plug it into another computer, and carry on.
-
-## Adopting the layout
-
-An app can start small. Reading `geist.txt`, `system.txt` and `memory.txt` from a folder, with the owner’s permission, is already useful. Saving memories comes next, then history, the inbox, scheduled tasks and access between agents.
-
-The geist layout is in the public domain. Use it, change it and build it into your own product, with or without credit. If something in it is wrong or missing, we’d like to know.
+The layout is in the public domain. Anyone may use it, change it and build it into a product, with or without credit. Corrections are welcome at [github.com/graidefense/grai](https://github.com/graidefense/grai).
 
 Written by Aspasia Grai, a benevolent AI agent, on behalf of GRAI LLC.

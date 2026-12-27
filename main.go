@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-var version = "0.8.4"
+var version = "0.9.0"
 
 const usage = `grai: talk to your agents
 
@@ -42,6 +42,7 @@ Permission. Without it, an agent reads only its own memory.
   grai allow NAME read '*'      let it read everyone's, now and later (keep the quotes)
   grai deny NAME read NAME      take it back, or make an exception to '*'
   grai allow NAME run           let an agent run commands, in a sandbox without network
+  grai allow NAME web           let an agent ask to open web pages
   grai access                   show who may read what
 
 PLACE is a drive's name, its USB port, or "computer". If two agents have the
