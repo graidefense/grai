@@ -183,6 +183,10 @@ func say(c Client, text string) error {
 		switch e.Type {
 		case "delta":
 			fmt.Print(e.Text)
+		case "step":
+			if e.Step.State == "running" {
+				fmt.Fprintln(os.Stderr, "\n["+e.Text+"]")
+			}
 		case "action", "notice", "asks":
 			fmt.Fprintln(os.Stderr, "\n["+e.Text+"]")
 		case "error":
@@ -204,6 +208,8 @@ const termHelp = `  /agents          who is here          /use N        talk to 
   /access          who may read whose memory
   /allow NAME read NAME, /deny NAME read NAME
   /window          open the window      /clear        empty the conversation
+  /context [N]     how full it is, or set its length
+  /compact         summarise the older part of the conversation
   /retry           answer again         /edit TEXT    change your last message
   /now             send what waits now
   /quit            or Ctrl+D
@@ -507,6 +513,18 @@ func chat(c Client) error {
 					}
 					fmt.Println(s)
 				}
+			case "/context":
+				if arg != "" {
+					if err = c.post("configure", Request{Name: "context", Text: arg}, nil); err != nil {
+						break
+					}
+				}
+				var u Usage
+				if err = c.post("usage", Request{Agent: cur}, &u); err == nil {
+					fmt.Print(u.text())
+				}
+			case "/compact":
+				err = c.post("compact", Request{Agent: cur}, nil)
 			case "/undo":
 				if lastUndo == "" {
 					err = bad("there is nothing to undo")
@@ -637,6 +655,18 @@ func chat(c Client) error {
 				midline = true
 			case "loading", "waiting", "status":
 				note(e.Text + "...")
+			case "step":
+				if e.Step.State == "running" {
+					note("> " + e.Text)
+				} else {
+					ls := strings.Split(e.Step.Result, "\n")
+					more := ""
+					if len(ls) > 6 {
+						more = fmt.Sprintf("\n  (%d more lines)", len(ls)-6)
+						ls = ls[:6]
+					}
+					note("  " + strings.Join(ls, "\n  ") + more)
+				}
 			case "action":
 				if e.Undo != "" {
 					lastUndo = e.Undo

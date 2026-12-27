@@ -47,6 +47,7 @@ type Engine struct {
 	url   string
 	key   string
 	ctx   int
+	max   int // the longest context the model was made for
 	tools bool
 	onCPU bool
 	seen  map[string]bool // agents whose text is in the engine's memory
@@ -197,7 +198,7 @@ func (e *Engine) Use(ctx context.Context, m Model, cfg Config, agent string, loa
 		e.model, e.args, e.seen = m.path, args, map[string]bool{}
 	}
 	e.seen[agent] = true
-	return Backend{URL: e.url, Key: e.key, Model: m.Name, Ctx: e.ctx, Tools: e.tools, Engine: true}, nil
+	return Backend{URL: e.url, Key: e.key, Model: m.Name, Ctx: e.ctx, Tools: e.tools, Max: e.max, Engine: true}, nil
 }
 
 func (e *Engine) start(ctx context.Context, m Model, cfg Config, extra ...string) error {
@@ -211,10 +212,7 @@ func (e *Engine) start(ctx context.Context, m Model, cfg Config, extra ...string
 	}
 	port := l.Addr().(*net.TCPAddr).Port
 	l.Close()
-	n := cfg.Context
-	if n == 0 {
-		n = 16384
-	}
+	n := cfg.size()
 	args := []string{"-m", m.path, "--host", "127.0.0.1", "--port", strconv.Itoa(port),
 		"-c", strconv.Itoa(n), "-np", "1", "--jinja", "--cache-ram", "1024", "--sleep-idle-seconds", "900"}
 	args = append(append(args, extra...), cfg.EngineArgs...)
@@ -244,7 +242,7 @@ func (e *Engine) start(ctx context.Context, m Model, cfg Config, extra ...string
 			}
 		}
 	}
-	e.ctx = n
+	e.ctx, e.max = n, 0
 	var p struct {
 		D struct {
 			N int `json:"n_ctx"`
@@ -264,6 +262,22 @@ func (e *Engine) start(ctx context.Context, m Model, cfg Config, extra ...string
 		}
 		e.tools = p.Caps.Tools && p.Caps.Calls
 	}
+	var ms struct {
+		Data []struct {
+			Meta struct {
+				Train int `json:"n_ctx_train"`
+			}
+		}
+	}
+	req, _ = http.NewRequest("GET", e.url+"/v1/models", nil)
+	req.Header.Set("Authorization", "Bearer "+e.key)
+	if res, err := client.Do(req); err == nil {
+		json.NewDecoder(res.Body).Decode(&ms)
+		res.Body.Close()
+		if len(ms.Data) > 0 {
+			e.max = ms.Data[0].Meta.Train
+		}
+	}
 	return nil
 }
 
@@ -275,6 +289,8 @@ type Backend struct {
 	Ollama          bool // speaks Ollama's own protocol
 	Run             bool // the agent may run commands
 	Web             bool // the agent may open web pages
+	Max             int  // the longest context the model was made for, if known
+	counted         func(prompt, answer int)
 	Tools           bool // the model can call tools, so the agent can remember
 }
 
@@ -306,6 +322,7 @@ func (b Backend) Chat(ctx context.Context, msgs []ChatMsg, thinking bool, delta 
 	if b.Engine {
 		body["chat_template_kwargs"] = map[string]any{"enable_thinking": thinking}
 		body["cache_prompt"] = true
+		body["stream_options"] = map[string]any{"include_usage": true}
 	}
 	js, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(ctx, "POST", b.URL+"/v1/chat/completions", bytes.NewReader(js))
@@ -360,6 +377,10 @@ func (b Backend) Chat(ctx context.Context, msgs []ChatMsg, thinking bool, delta 
 			Timings struct {
 				Speed float64 `json:"predicted_per_second"`
 			}
+			Usage *struct {
+				Prompt int `json:"prompt_tokens"`
+				Answer int `json:"completion_tokens"`
+			}
 			Error *apiErr
 		}
 		if json.Unmarshal([]byte(data), &c) != nil {
@@ -367,6 +388,9 @@ func (b Backend) Chat(ctx context.Context, msgs []ChatMsg, thinking bool, delta 
 		}
 		if c.Error != nil {
 			return nil, 0, errors.New(c.Error.Message)
+		}
+		if c.Usage != nil && b.counted != nil {
+			b.counted(c.Usage.Prompt, c.Usage.Answer)
 		}
 		if c.Timings.Speed > 0 {
 			speed = c.Timings.Speed

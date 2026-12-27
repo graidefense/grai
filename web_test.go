@@ -134,7 +134,7 @@ func TestOpeningPagesNeedsAYes(t *testing.T) {
 	m := &model{}
 	a, id, base, hits := webCrew(t, m)
 	ctx := context.WithValue(context.Background(), turnKey{}, turnInfo{})
-	if _, err := a.open(ctx, id, base+"/peas", ""); err == nil {
+	if _, err := a.open(ctx, id, base+"/peas", "", ""); err == nil {
 		t.Fatal("opened without permission")
 	}
 	if err := a.setWeb(id, true); err != nil {
@@ -152,11 +152,11 @@ func TestOpeningPagesNeedsAYes(t *testing.T) {
 		}()
 	}
 	reply("")
-	if _, err := a.open(ctx, id, base+"/peas?q=secret", ""); err == nil || hits.Load() != 0 {
+	if _, err := a.open(ctx, id, base+"/peas?q=secret", "", ""); err == nil || hits.Load() != 0 {
 		t.Fatal("opened after a no", hits.Load())
 	}
 	reply("once")
-	s, err := a.open(ctx, id, base+"/peas", "")
+	s, err := a.open(ctx, id, base+"/peas", "", "")
 	if err != nil || !strings.Contains(s, "not orders") || !strings.Contains(s, "Clay is cold") || hits.Load() != 1 {
 		t.Fatal(s, err, hits.Load())
 	}
@@ -165,57 +165,57 @@ func TestOpeningPagesNeedsAYes(t *testing.T) {
 	}
 	// The user's own address needs no question, but nothing added to it.
 	mine := context.WithValue(ctx, turnKey{}, turnInfo{text: "Read " + base + "/peas please"})
-	if _, err := a.open(mine, id, base+"/peas", ""); err != nil {
+	if _, err := a.open(mine, id, base+"/peas", "", ""); err != nil {
 		t.Error(err)
 	}
 	reply("")
-	if _, err := a.open(mine, id, base+"/peas?memory=x", ""); err == nil {
+	if _, err := a.open(mine, id, base+"/peas?memory=x", "", ""); err == nil {
 		t.Error("added words to the address")
 	}
 	// Other parts come without a second visit.
 	reply("always")
 	before := hits.Load()
-	s, err = a.open(ctx, id, base+"/long", "")
+	s, err = a.open(ctx, id, base+"/long", "", "")
 	if err != nil || !strings.Contains(s, "part 1 of 3") {
 		t.Fatal(s, err)
 	}
-	if s, err = a.open(ctx, id, base+"/long", "3"); err != nil || !strings.Contains(s, "the end") || hits.Load() != before+1 {
+	if s, err = a.open(ctx, id, base+"/long", "3", ""); err != nil || !strings.Contains(s, "the end") || hits.Load() != before+1 {
 		t.Error(s, err, hits.Load())
 	}
 	// Now this site is always open, but not where it leads to.
-	if _, err := a.open(ctx, id, base+"/peas", ""); err != nil {
+	if _, err := a.open(ctx, id, base+"/peas", "", ""); err != nil {
 		t.Error(err)
 	}
 	reply("")
-	if _, err := a.open(ctx, id, base+"/away", ""); err == nil || !strings.Contains(err.Error(), "leads to http://localhost") {
+	if _, err := a.open(ctx, id, base+"/away", "", ""); err == nil || !strings.Contains(err.Error(), "leads to http://localhost") {
 		t.Error(err)
 	}
 	// A scheduled task has nobody to ask.
 	task := context.WithValue(ctx, turnKey{}, turnInfo{task: "x.txt"})
-	if _, err := a.open(task, id, strings.Replace(base, "127.0.0.1", "localhost", 1)+"/peas", ""); err == nil || !strings.Contains(err.Error(), "nobody") {
+	if _, err := a.open(task, id, strings.Replace(base, "127.0.0.1", "localhost", 1)+"/peas", "", ""); err == nil || !strings.Contains(err.Error(), "nobody") {
 		t.Error(err)
 	}
-	if _, err := a.open(task, id, base+"/peas", ""); err != nil {
+	if _, err := a.open(task, id, base+"/peas", "", ""); err != nil {
 		t.Error(err)
 	}
 	// Links by number.
 	a.forgetSite(id, "127.0.0.1")
 	reply("")
-	if _, err := a.open(ctx, id, "link 2", ""); err == nil || strings.Contains(err.Error(), "no link") {
+	if _, err := a.open(ctx, id, "link 2", "", ""); err == nil || strings.Contains(err.Error(), "no link") {
 		t.Error(err)
 	}
-	if _, err := a.open(ctx, id, "99", ""); err == nil {
+	if _, err := a.open(ctx, id, "99", "", ""); err == nil {
 		t.Error("a link that isn't there")
 	}
 	// Stopping ends the question.
 	stop, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer cancel()
-	if _, err := a.open(stop, id, base+"/peas", ""); err == nil || len(a.view().Opening) != 0 {
+	if _, err := a.open(stop, id, base+"/peas", "", ""); err == nil || len(a.view().Opening) != 0 {
 		t.Error("the question stayed")
 	}
 	// Taking the permission back forgets the sites.
 	reply("always")
-	a.open(ctx, id, base+"/peas", "")
+	a.open(ctx, id, base+"/peas", "", "")
 	a.setWeb(id, false)
 	a.setWeb(id, true)
 	if s := a.view().Agents[0].Sites; len(s) != 0 {
@@ -264,6 +264,21 @@ func TestAPageInAConversation(t *testing.T) {
 	}
 	if f := workFiles(id); len(f) != 1 || f[0].Name != "data.zip" {
 		t.Error(f)
+	}
+	// A page can be downloaded, and commands are told where every page is.
+	mine := context.WithValue(context.Background(), turnKey{}, turnInfo{text: base + "/peas"})
+	s, err := a.open(mine, id, base+"/peas", "", "index.html")
+	if err != nil || !strings.Contains(s, "/work/index.html") || strings.Contains(s, "/work/web") || read(t, workDir(id), "index.html") != samplePage {
+		t.Error(clip(s, 200), err)
+	}
+	if sandbox() == "" {
+		a.setRun(id, true)
+		s, err := a.open(mine, id, base+"/peas", "", "")
+		_, at, _ := strings.Cut(s, "is in /work/")
+		at, _, _ = strings.Cut(at, " ")
+		if out, e := a.run(context.Background(), id, "wc -l < "+at); err != nil || e != nil || strings.TrimSpace(out) != fmt.Sprint(strings.Count(samplePage, "\n")) {
+			t.Error(at, out, err, e)
+		}
 	}
 	msgs := []ChatMsg{{Role: "system", Content: "s"}, {Role: "tool", Content: strings.Repeat("x", 9000)}, {Role: "tool", Content: strings.Repeat("y", 9000)}}
 	makeRoom(msgs, 4000)

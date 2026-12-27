@@ -15,6 +15,7 @@ window ───┘   127.0.0.1 only        └─ llama-server (separate progra
 | `sys_*.go`, `desktop_*.go` | What differs between Linux, macOS and Windows |
 | `app.go` | Permission, conversation, memory, tasks |
 | `actions.go` | The agent's tools and what it is told about them |
+| `context.go`, `steps.go` | How full the context is, compacting, and the steps of a task |
 | `facts.go` | Names and values in `memory.txt` |
 | `access.go` | Who may read whose memory |
 | `sandbox.go`, `files.go` | Commands, and the files they work on |
@@ -56,6 +57,8 @@ These may be useful for a later draft of [GEIST.md](../GEIST.md).
 - **Temporary files.** The new version of a file is written as `.geist-new-NAME` beside the old one, then renamed. Names that start with a dot are ignored when reading.
 - **File names.** Letters, digits, space, dot, hyphen and underscore, so that they work on FAT.
 - **A full history.** The agent looks at the messages that are about to go. If no model can do that, they stay for a while, until the file is a quarter over its limit.
+- **A long conversation.** What the model reads is limited by its context, and `history.txt` by its own size. When the messages no longer fit the context, the model summarises all but the newest, which keep half of the room. The summary is held in memory only: it belongs to the conversation, and in `mem/` other agents could read it. After a restart it is written again when it is needed. If you change a message from before the summary, the summary is dropped.
+- **Long tool results.** Within one exchange, the oldest results of tools are shortened when they no longer fit. The last twelve steps are kept in memory, in short, for the messages that follow.
 - **A long memory.** From about 8 KB (less with a small context) grai asks the agent to rewrite it. The version before stays as `memory-before-tidy.txt`, because a small model can get this wrong.
 
 ## Safety, and its limits

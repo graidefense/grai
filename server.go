@@ -159,6 +159,7 @@ type View struct {
 	Last     string            `json:"last"`
 	Remote   string            `json:"remote,omitempty"` // server that conversations are sent to
 	Thinking bool              `json:"thinking"`
+	Context  int               `json:"context"`
 	Running  []string          `json:"running"`
 	Queued   map[string]string `json:"queued"`
 }
@@ -168,7 +169,7 @@ func (a *App) view() View {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	v := View{Name: a.cfg.Name, Version: version, Models: a.models, GPUs: a.gpus, Engine: engine, Ollama: a.ollamaUp,
-		Engines: variants, Suggest: suggestions(a.gpus), Pending: a.pending, Thinking: a.cfg.Thinking,
+		Engines: variants, Suggest: suggestions(a.gpus), Pending: a.pending, Thinking: a.cfg.Thinking, Context: a.cfg.size(),
 		Agents: []AgentInfo{}, Drives: []Drive{}, Jobs: []Event{}, Running: []string{}, Queued: map[string]string{}}
 	v.OnCPU = a.engine.onCPU
 	// Empty lists, not null: the window counts on them.
@@ -325,6 +326,19 @@ func (s *server) api() http.Handler {
 		return "/file/" + t, nil
 	})
 	post("remove-file", func(q Request) (any, error) { return nil, a.removeFile(q.Agent, q.Name) })
+	post("usage", func(q Request) (any, error) { return a.usage(q.Agent) })
+	post("compact", func(q Request) (any, error) { return nil, a.compactNow(q.Agent) })
+	post("steps", func(q Request) (any, error) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		out := []Step{}
+		for _, s := range a.steps[q.Agent] {
+			if t, ok := a.since[q.Agent]; ok && !s.at.Before(t) {
+				out = append(out, *s)
+			}
+		}
+		return out, nil
+	})
 	post("web", func(q Request) (any, error) { return nil, a.setWeb(q.Agent, q.Yes) })
 	post("open", func(q Request) (any, error) { return nil, a.answerOpening(q.ID, q.Text) })
 	post("forget-site", func(q Request) (any, error) { return nil, a.forgetSite(q.Agent, q.Name) })

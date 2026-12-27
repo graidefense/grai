@@ -25,7 +25,7 @@ var tools = json.RawMessage(`[
 var runTool = json.RawMessage(`{"type":"function","function":{"name":"run_command","description":"Run a shell command in your sandbox, without network, and see what it prints.","parameters":{"type":"object","properties":{"command":{"type":"string","description":"for example: awk -F, '{s+=$2} END {print s}' data.csv"}},"required":["command"]}}}`)
 
 // webTool is offered to agents that may open web pages.
-var webTool = json.RawMessage(`{"type":"function","function":{"name":"fetch_page","description":"Open a web page and read its text. Long pages come in parts.","parameters":{"type":"object","properties":{"url":{"type":"string","description":"the address, or the number of a link on the page you opened last"},"part":{"type":"string","description":"which part of a long page, for example 2"}},"required":["url"]}}}`)
+var webTool = json.RawMessage(`{"type":"function","function":{"name":"fetch_page","description":"Open a web page and read its text. Long pages come in parts.","parameters":{"type":"object","properties":{"url":{"type":"string","description":"the address, or the number of a link on the page you opened last"},"part":{"type":"string","description":"which part of a long page, for example 2"},"file":{"type":"string","description":"only to download the page: a file name such as page.html. It is saved in /work, where the person can get it too"}},"required":["url"]}}}`)
 
 func toolList(run, web bool) json.RawMessage {
 	all := string(bytes.TrimSuffix(bytes.TrimSpace(tools), []byte("]")))

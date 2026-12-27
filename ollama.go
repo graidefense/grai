@@ -94,6 +94,7 @@ func (b Backend) chatOllama(ctx context.Context, msgs []ChatMsg, thinking bool, 
 			Message  ollamaMsg
 			Error    string
 			Done     bool
+			Prompt   int     `json:"prompt_eval_count"`
 			Count    float64 `json:"eval_count"`
 			Duration float64 `json:"eval_duration"`
 		}
@@ -121,6 +122,9 @@ func (b Backend) chatOllama(ctx context.Context, msgs []ChatMsg, thinking bool, 
 			calls = append(calls, t)
 		}
 		if c.Done {
+			if b.counted != nil {
+				b.counted(c.Prompt, int(c.Count))
+			}
 			if c.Duration > 0 {
 				speed = c.Count / c.Duration * 1e9
 			}
@@ -157,10 +161,7 @@ func (a *App) throughOllama(id string, m Model, cfg Config) Backend {
 	if old != "" && old != name {
 		unloadOllama(old)
 	}
-	n := cfg.Context
-	if n == 0 {
-		n = 16384
-	}
+	n := cfg.size()
 	return Backend{URL: ollamaURL(), Model: name, Ctx: n, Tools: able, Ollama: true}
 }
 

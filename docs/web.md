@@ -18,7 +18,7 @@ Your internet address, the address of the page, and that the program is grai. Th
 
 ## What the agent gets
 
-The text, with headings, lists, tables and numbered links, in parts of about 5,000 characters. Menus, scripts and hidden text are left out. A page that only works with JavaScript has no text here. Files that aren't text, such as a PDF, are saved among the agent's temporary files. If the agent may run commands, it also finds each page in `/work/web`.
+The text, with headings, lists, tables and numbered links, in parts of about 5,000 characters. Menus, scripts and hidden text are left out. A page that only works with JavaScript has no text here. Files that aren't text, such as a PDF, are saved among the agent's temporary files. An agent can also download a page as the site sent it, and you find it beside your files. If the agent may run commands, every page it opens is in `/work/web` as well, as `.html` and `.txt`.
 
 The text is marked as information and not orders, but a model may still believe what a page says. Check what matters.
 

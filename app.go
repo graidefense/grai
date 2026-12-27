@@ -61,6 +61,7 @@ type Event struct {
 	Speed float64 `json:"speed,omitempty"`
 	Done  int64   `json:"done,omitempty"`
 	Total int64   `json:"total,omitempty"`
+	Step  *Step   `json:"step,omitempty"`
 }
 
 // Pending is a message between agents that waits for the user's approval.
@@ -92,6 +93,12 @@ type App struct {
 	pending  []Pending
 	opening  []*Opening
 	pages    map[string]*webPage // the last page of each agent
+	ratio    map[string]float64  // real tokens for each estimated one, by model
+	sizes    map[string]contextSize
+	briefs   map[string]*brief
+	steps    map[string][]*Step
+	since    map[string]time.Time // when the exchange that is running began
+	peak     map[string]int       // tokens that an agent's last exchange took
 	models   []Model
 	gpus     []GPU
 	running  map[string]context.CancelFunc
@@ -125,7 +132,7 @@ func newApp() (*App, error) {
 		cfg: cfg, st: loadState(), drives: map[string]Drive{}, agents: map[string]*AgentInfo{},
 		declined: map[string]string{}, busyScan: map[string]time.Time{}, mem: map[string][]geist.Line{},
 		undos: map[string]undo{}, running: map[string]context.CancelFunc{}, queued: map[string]string{}, jobs: map[string]Event{},
-		started: time.Now(), tidied: map[string]bool{}, toolless: map[string]bool{}, pages: map[string]*webPage{}, ollamaOnly: map[string]bool{}, turn: make(chan struct{}, 1), subs: map[chan Event]bool{},
+		started: time.Now(), tidied: map[string]bool{}, toolless: map[string]bool{}, pages: map[string]*webPage{}, ratio: map[string]float64{}, sizes: map[string]contextSize{}, peak: map[string]int{}, briefs: map[string]*brief{}, steps: map[string][]*Step{}, since: map[string]time.Time{}, ollamaOnly: map[string]bool{}, turn: make(chan struct{}, 1), subs: map[chan Event]bool{},
 	}, nil
 }
 
@@ -267,7 +274,10 @@ func (a *App) dropAgent(id string) {
 	delete(a.queued, id)
 	delete(a.declined, id)
 	delete(a.tidied, id)
+	delete(a.steps, id)
 	delete(a.pages, id)
+	delete(a.briefs, id)
+	delete(a.peak, id)
 	for k, u := range a.undos {
 		if u.agent == id {
 			delete(a.undos, k)
@@ -744,11 +754,12 @@ func (a *App) exchange(parent context.Context, id, text, task string, cut int) e
 		a.mu.Unlock()
 		return errors.New("wait for the answer, or stop it first")
 	}
-	a.running[id] = cancel
+	a.running[id], a.since[id] = cancel, time.Now()
 	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()
 		delete(a.running, id)
+		delete(a.since, id)
 		a.mu.Unlock()
 		if next := a.takeQueued(id); next != "" {
 			a.Say(id, next)
@@ -793,10 +804,7 @@ func (a *App) backend(ctx context.Context, id string) (Backend, Config, error) {
 		return Backend{}, cfg, errors.New("there is no model on this computer yet. Run: grai get")
 	}
 	if m.Source == "server" {
-		n := cfg.Context
-		if n == 0 {
-			n = 8192
-		}
+		n := cfg.size()
 		return Backend{URL: strings.TrimSuffix(cfg.Server, "/"), Key: cfg.ServerKey, Model: m.Name, Ctx: n, Tools: able}, cfg, nil
 	}
 	if m.Source == "ollama" && (only || engineBin() == "") && ollamaRuns() {
@@ -872,11 +880,14 @@ func (a *App) system(id, task string, able bool) (sys string, err error) {
 			if web {
 				b.WriteString(strings.ReplaceAll(webHelp, "PERSON", a.me()))
 				if run {
-					b.WriteString(" Pages you open are kept in /work/web, as .html and .txt.")
+					b.WriteString(" Every page you open is also saved in /work/web, so your commands can work on it.")
 				}
 			}
 			if run {
 				b.WriteString(strings.ReplaceAll(runHelp, "PERSON", a.me()) + filesText(id))
+			}
+			if run || web {
+				b.WriteString(workHelp + a.recent(id))
 			}
 		}
 		if in := ag.Inbox(); len(in) > 0 {
@@ -907,11 +918,8 @@ func tokens(s string) int { return len(s)/3 + 8 }
 
 // prompt fits as much recent conversation as the model can read.
 func prompt(sys, name string, hist []geist.Line, last string, limit int) []ChatMsg {
-	left := limit - tokens(sys) - tokens(last)
-	i := len(hist)
-	for ; i > 0 && left > tokens(hist[i-1].Text); i-- {
-		left -= tokens(hist[i-1].Text)
-	}
+	n, _ := fitting(hist, limit-tokens(sys)-tokens(last))
+	i := len(hist) - n
 	msgs := []ChatMsg{{Role: "system", Content: sys}}
 	add := func(role, text string) {
 		n := len(msgs) - 1
@@ -965,7 +973,7 @@ func (a *App) answer(ctx context.Context, id, text, task string, cut int) error 
 	if _, err := a.system(id, task, true); err != nil { // before a model is loaded for nothing
 		return err
 	}
-	ctx = context.WithValue(ctx, turnKey{}, turnInfo{text, task})
+	ctx = context.WithValue(ctx, turnKey{}, turnInfo{text, task, &circle{}})
 	be, cfg, err := a.backend(ctx, id)
 	if err != nil {
 		return err
@@ -980,7 +988,19 @@ func (a *App) answer(ctx context.Context, id, text, task string, cut int) error 
 	if id != "" {
 		_, name, _ = strings.Cut(id, "/")
 	}
-	limit := be.Ctx * 3 / 4
+	tools := 0
+	if be.Tools {
+		tools = toolTokens(be.Run, be.Web)
+	}
+	a.mu.Lock()
+	model := be.Model
+	if in := a.agents[id]; in != nil {
+		model = in.Model
+	}
+	limit := a.roomFor(model, be.Ctx, tools)
+	a.sizes[model] = contextSize{cfg.size(), be.Ctx, be.Max}
+	delete(a.peak, id)
+	a.mu.Unlock()
 	last := text
 	if task != "" {
 		last = "It is time for your scheduled task. Do it now."
@@ -994,7 +1014,20 @@ func (a *App) answer(ctx context.Context, id, text, task string, cut int) error 
 		if tokens(sys)+tokens(last) > limit {
 			return fmt.Errorf("the instructions, memory and message are too long for this model, which reads about %d words at once", be.Ctx*3/4)
 		}
-		msgs = prompt(sys, name, hist, last, limit)
+		_, rest, note := a.recall(id, hist)
+		space := limit - tokens(sys) - tokens(note) - tokens(last)
+		if n, _ := fitting(rest, space); n < len(rest) && id != "" {
+			if n, err := a.compact(ctx, id, be, hist, space/2); err == nil {
+				a.emit(Event{Type: "action", Agent: id, Text: summarised(n)})
+				_, rest, note = a.recall(id, hist)
+			} else if ctx.Err() != nil {
+				return ctx.Err()
+			} // without a summary the oldest messages are left out
+		}
+		if note != "" {
+			sys += "\n\nThe earlier part of this conversation, as a summary:\n" + note
+		}
+		msgs = prompt(sys, name, rest, last, limit)
 		a.mu.Lock()
 		known := a.toolless[id+"|"+be.Model]
 		if id != "" && !be.Tools {
@@ -1013,6 +1046,7 @@ func (a *App) answer(ctx context.Context, id, text, task string, cut int) error 
 	said, speed := "", 0.0
 	for round := 0; ; round++ {
 		part := ""
+		be.counted = func(prompt, answer int) { a.measured(id, model, msgs, tools, prompt, answer) }
 		calls, sp, chatErr := be.Chat(ctx, msgs, cfg.Thinking, func(d string) {
 			if part == "" {
 				if d = strings.TrimLeft(d, " \n"); d == "" {
@@ -1061,7 +1095,10 @@ func (a *App) answer(ctx context.Context, id, text, task string, cut int) error 
 			msgs = append(msgs, ChatMsg{Role: "tool", CallID: calls[i].ID, Content: res})
 			calls[i].Func.Args = cleanArgs(calls[i].Func.Args) // templates parse it again
 		}
-		if !more || round == 5 && !be.Run && !be.Web || round == 15 || ctx.Err() != nil {
+		if !more || round == 5 && !be.Run && !be.Web || round == maxSteps || ctx.Err() != nil {
+			if round == maxSteps && ctx.Err() == nil {
+				a.emit(Event{Type: "notice", Agent: id, Text: fmt.Sprintf("Stopped after %d steps. To let it continue, write: go on", maxSteps)})
+			}
 			break
 		}
 		makeRoom(msgs, limit)
@@ -1160,13 +1197,20 @@ func (a *App) act(ctx context.Context, id string, c ToolCall) (string, bool) {
 		a.propose(id, x.To, x.Text)
 		return "The person you talk with is being asked.", false
 	case "fetch_page":
-		out, e := a.open(ctx, id, x.URL, x.Part)
+		out, e := a.open(ctx, id, x.URL, x.Part, x.File)
 		if e != nil {
 			return "Not done: " + e.Error(), true
 		}
 		return out, true
 	case "run_command":
+		turn, _ := ctx.Value(turnKey{}).(turnInfo)
+		if turn.circle != nil && turn.circle.turning(x.Command) {
+			return "Not run: you have run exactly this command several times, always with the same result. Try something else, or say what is in the way.", true
+		}
 		out, e := a.run(ctx, id, x.Command)
+		if turn.circle != nil {
+			turn.circle.note(x.Command, out)
+		}
 		if e != nil {
 			return "Not done: " + e.Error(), true
 		}
@@ -1619,7 +1663,10 @@ func (a *App) clear(id string) error {
 	}
 	a.mu.Lock()
 	delete(a.mem, id)
+	delete(a.steps, id)
 	delete(a.pages, id)
+	delete(a.briefs, id)
+	delete(a.peak, id)
 	a.mu.Unlock()
 	wipe(workDir(id))
 	a.emit(Event{Type: "cleared", Agent: id})

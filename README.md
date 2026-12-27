@@ -104,6 +104,12 @@ grai allow alan web
 
 grai opens the page and gives the agent its text. You see every address before it is opened and choose **Open it**, **Always open** that site, or **No**. Addresses that you wrote yourself are opened without a question. The agent can follow links and search Wikipedia, but it can't sign in, fill in forms or reach your own network. See [docs/web.md](docs/web.md).
 
+## Longer work
+
+For a task with several steps, an agent that may run commands or open web pages says what it plans, goes on step by step and checks the result. You see each step as it happens. Click one to see its command and what came of it. **Stop** ends it at any time, and after 40 steps it pauses until you write "go on".
+
+A model can read only so much at once. This is its context. **Context**, beside the agent's name, shows how full it is and with what, and lets you change its length. When a conversation no longer fits, the agent summarises the older part and goes on with the summary. Your messages stay in `history.txt`. In the terminal: `/context`, `/context 32768` and `/compact`.
+
 ## Settings
 
 **grai settings**, at the bottom of the list of agents, holds everything that isn't about one agent: your name, start at login, models and engine, what each agent may do, and backups. **Settings** beside an agent's name holds its model, instructions, home and backups. The commands on this page do the same things.

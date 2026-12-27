@@ -179,7 +179,7 @@ func (a *App) run(ctx context.Context, id, command string) (string, error) {
 		})
 	}
 	args = append(append(append(args, "--"), limits(maxFile)...), "/bin/sh", "-c", command)
-	a.emit(Event{Type: "action", Agent: id, Text: "Ran: " + clip(command, 300)})
+	end := a.begin(id, command)
 	ctx, cancel := context.WithTimeout(ctx, runTime)
 	defer cancel()
 	var out capped
@@ -200,11 +200,13 @@ func (a *App) run(ctx context.Context, id, command string) (string, error) {
 	case errors.As(err, &exit):
 		s += fmt.Sprintf("\n(exit status %d)", exit.ExitCode())
 	case err != nil:
+		end(err.Error(), false)
 		return "", err
 	}
 	if strings.TrimSpace(s) == "" {
 		s = "(no output)"
 	}
+	end(s, err == nil)
 	return s, nil
 }
 

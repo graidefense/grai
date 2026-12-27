@@ -56,9 +56,7 @@ func (a *App) settings() SettingsView {
 	if v.HistoryKB == 0 {
 		v.HistoryKB = 32
 	}
-	if v.Context == 0 {
-		v.Context = 16384
-	}
+	v.Context = c.size()
 	v.Folders = append(v.Folders, c.Folders...)
 	v.EngineArgs = append(v.EngineArgs, c.EngineArgs...)
 	v.Leaks = append(v.Leaks, a.leaks()...)

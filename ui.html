@@ -95,6 +95,19 @@ button:disabled { opacity: .5; cursor: default; }
 .note { font-size: 14px; color: var(--soft); display: flex; gap: 9px; align-items: baseline; }
 .note.kept::before { content: ""; flex: none; width: 9px; height: 9px; background: var(--blue); }
 .note.bad { color: var(--straw); }
+.step { font-size: 14px; color: var(--soft); min-width: 0; }
+.step summary { display: flex; gap: 9px; align-items: baseline; cursor: pointer; list-style: none; }
+.step summary::-webkit-details-marker { display: none; }
+.step summary::before { content: ""; flex: none; width: 9px; height: 9px; background: var(--blue); }
+.step[data-state=running] summary::before { background: none; box-shadow: inset 0 0 0 2px var(--blue); animation: wait 1.2s steps(2) infinite; }
+.step[data-state=failed] summary::before { background: var(--straw); }
+.step code { font: 13px/1.5 "DejaVu Sans Mono", ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--ink); }
+.step[open] code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.step summary > span { flex: none; }
+.step summary:hover > span { text-decoration: underline; }
+.step pre { margin: 6px 0 4px 18px; padding: 8px 12px; max-height: 16rem; overflow: auto; background: var(--steel); color: var(--ink); font: 13px/1.5 "DejaVu Sans Mono", ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+@keyframes wait { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .step summary::before { animation: none !important; } }
 .ask { background: var(--straw-bg); border-left: 4px solid var(--straw); padding: 12px 14px; }
 .ask h2 { margin: 0 0 4px; font-size: 18px; line-height: 1.3; }
 .ask p { margin: 0 0 8px; }
@@ -133,6 +146,12 @@ dialog .row.end { justify-content: flex-end; }
 dialog textarea, dialog input, dialog select { width: 100%; padding: 8px 10px; background: var(--steel); border: 1px solid var(--edge); border-radius: 3px; margin-bottom: 12px; }
 dialog label { display: block; font-weight: 600; }
 dialog .err { color: var(--straw); font-weight: 600; }
+.bar { display: flex; gap: 2px; height: 16px; margin: 4px 0 12px; }
+.bar i { min-width: 2px; }
+.parts dt i { display: inline-block; width: 11px; height: 11px; margin-right: 8px; }
+.parts dd { text-align: right; font-variant-numeric: tabular-nums; }
+.ka { background: var(--soft); } .kb { background: var(--straw); } .kc { background: var(--blue); } .kd { background: var(--steel); }
+.ke { background: repeating-linear-gradient(135deg, var(--edge) 0 2px, var(--steel) 2px 5px); }
 /* The settings for all of grai: panes beside their names */
 dialog.panes { width: min(52rem, calc(100vw - 24px)); height: min(40rem, calc(100vh - 24px)); padding: 0; overflow: hidden; }
 dialog.panes[open] { display: grid; grid-template: "nav pane" minmax(0, 1fr) / 10.5rem minmax(0, 1fr); }
@@ -271,6 +290,55 @@ async function choose(id) {
   $("text").focus();
 }
 
+/* The context: what the model reads at once */
+const uses = {}; // by agent, so that switching doesn't flicker
+const count = n => n.toLocaleString("en");
+const taken = u => u.instructions + u.memory + u.conversation;
+const share = u => Math.min(100, Math.round(taken(u) / (u.size - u.answer) * 100));
+function meterLink(a) {
+  const b = btn("Context" + (uses[a.id] ? " " + share(uses[a.id]) + "%" : ""), () => contextOf(a.id), "link");
+  b.id = "full"; b.title = "How much of what the model can read at once is in use";
+  return b;
+}
+async function weigh(id) {
+  try { uses[id] = await api("usage", { agent: id }); } catch (e) { return; }
+  const b = $("full"); if (b && id === cur) b.textContent = "Context " + share(uses[id]) + "%";
+}
+function lengths(now, choose) {
+  const all = [4096, 8192, 16384, 32768, 65536, 131072, 262144];
+  if (!all.includes(now)) all.push(now);
+  const m = el("select", {}, ...all.sort((x, y) => x - y).map(n => el("option", { value: n, textContent: count(n), selected: n === now })));
+  m.setAttribute("aria-label", "Context length, in tokens");
+  m.onchange = () => choose(+m.value);
+  return m;
+}
+async function contextOf(id) {
+  await weigh(id);
+  const a = agent(id), u = uses[id];
+  if (!a || !u) return;
+  sheet(s => {
+    const part = (name, n, c) => ({ name, n, c });
+    const free = Math.max(0, u.size - u.answer - taken(u));
+    const parts = [part("Instructions and tools", u.instructions, "a"), part("Memory", u.memory, "b"), part("Conversation", u.conversation, "c"), part("Free", free, "d"), part("Kept for the answer", u.answer, "e")];
+    s.append(el("h2", { textContent: "Context of " + a.title }),
+      el("p", { textContent: (u.measured ? "" : "About ") + count(taken(u)) + " of " + count(u.size) + " tokens are in use. This is what " + a.model + " reads before each answer." }),
+      el("div", { className: "bar" }, ...parts.filter(p => p.n > 0).map(p => { const e = el("i", { className: "k" + p.c, title: p.name }); e.style.flexGrow = p.n; return e; })),
+      el("dl", { className: "parts" }, ...parts.flatMap(p => [el("dt", {}, el("i", { className: "k" + p.c }), p.name), el("dd", { textContent: count(p.n) })])));
+    const say = t => s.append(el("p", { textContent: t }));
+    if (u.compacted || u.summary) {
+      say((u.compacted === 1 ? "1 older message is" : (u.compacted || "Some") + " older messages are") + " replaced by a summary, so that the conversation can go on. You still see them here, but the model reads only the summary.");
+      s.append(el("details", {}, el("summary", { textContent: "The summary" }), el("p", { textContent: u.summary, style: "white-space:pre-wrap" })));
+    }
+    if (u.left) say("The oldest " + (u.left === 1 ? "message doesn't" : u.left + " messages don't") + " fit. grai will summarise them with your next message.");
+    if (u.last > taken(u)) say("The last answer needed up to " + count(u.last) + " tokens, with its tools and their results.");
+    const row = el("div", { className: "opt" }, el("span", { textContent: "Context length" }),
+      el("small", { textContent: "For all agents. More needs more graphics memory, and the model is loaded again with your next message." + (u.max ? " This model can read up to " + count(u.max) + "." : "") }),
+      lengths(S.context, async n => { try { await api("configure", { name: "context", text: String(n) }); S = await api("state"); contextOf(id); } catch (e) { failed(s, e); } }));
+    s.append(el("section", {}, row));
+    s.append(el("div", { className: "row end" }, u.messages > 2 && btn("Summarise now", async () => { s.close(); try { await api("compact", { agent: id }); } catch (e) { note(e.message, "bad"); } weigh(id); }), btn("Done", () => s.close(), "act")));
+  });
+}
+
 function drawHead() {
   const a = agent(cur), t = $("tools");
   const more = S.agents.filter(x => x.id !== cur && waits(x)).length;
@@ -279,6 +347,7 @@ function drawHead() {
   const ok = a && a.status === "allowed";
   t.replaceChildren(...[
     ok && btn("Memory", attempt(() => edit("memory", "What " + a.title + " remembers", "One fact on each line works well. You can change anything.")), "link"),
+    ok && a.model && el("span", {}, meterLink(a)),
     a && btn("Settings", settings, "link"),
   ].filter(Boolean));
 }
@@ -383,7 +452,7 @@ async function prefs(tab, said) {
           return opt("Model for agents without a preference", "An agent's own choice is in its settings.", m);
         })(),
         opt("Let models think before they answer", "Slower, sometimes better.", sw(S.thinking, c => set("thinking", () => c.checked))),
-        opt("Tokens a model reads at once", "More needs more graphics memory. The usual is 16384.", field("context", v.context, { type: "number", min: 2048, step: 1024 })));
+        opt("Context length, in tokens", "How much a model reads at once: instructions, memory, conversation and files. More needs more graphics memory. The usual is 16384.", lengths(v.context, n => set("context", () => n)())));
       const f = el("input", { placeholder: "hf:owner/repo or ollama:name" });
       f.setAttribute("aria-label", "Model source and name");
       const get = name => async () => { try { await api("get", { name }); s.close(); } catch (e) { say(e.message, true); } };
@@ -600,6 +669,35 @@ function put(e, before) {
 const note = (text, kind = "", undo) => put(el("div", { className: "note " + kind }, el("span", { textContent: text }),
   undo && el("button", { type: "button", className: "link", textContent: "Undo", id: "u" + undo, onclick: attempt(() => api("undo", { id: undo })) })));
 
+// A step is a command or a web page: what the agent does, and what came of it.
+function showStep(x) {
+  let e = $("s" + x.id);
+  if (!e) {
+    setStatus();
+    // What was said so far belongs above the step. What follows starts anew.
+    if (live) { live.className = "said"; live.querySelector(".do")?.remove(); live = null; liveText = ""; }
+    e = put(el("details", { className: "step", id: "s" + x.id }, el("summary", {}, el("code"), el("span")), el("pre")));
+  }
+  const [first, ...rest] = x.what.split("\n");
+  e.dataset.state = x.state;
+  e.querySelector("code").textContent = first + (rest.length ? " …" : "");
+  e.querySelector("summary > span").textContent = x.state === "running" ? "running" : (x.state === "failed" ? "failed" : "done") + (x.millis > 1500 ? ", " + Math.round(x.millis / 1000) + " s" : "");
+  const stick = atEnd();
+  e.querySelector("pre").textContent = (rest.length ? x.what + "\n\n" : "") + (x.result || (x.state === "running" ? "Not finished yet." : ""));
+  if (stick) $("log").scrollTop = $("log").scrollHeight;
+  if (x.state !== "running") setStatus("Reading the result…");
+}
+// joinUp makes the pieces of an answer count as the one message that they are in history.txt.
+function joinUp() {
+  const parts = [...document.querySelectorAll("#log > .said")];
+  if (!parts.length) return;
+  const text = [...parts.map(p => p.raw), ...(live ? [liveText.trim()] : [])].join("\n\n");
+  if (live) live.raw = text;
+  else { const p = parts.pop(), m = message(p.raw, false); m.raw = text; p.replaceWith(m); }
+  parts.forEach(p => p.className = "told");
+  last();
+}
+
 let status = null;
 function setStatus(text) {
   if (status) status.remove();
@@ -630,11 +728,13 @@ async function draw() {
     $("log").replaceChildren();
     if (!ready || !S.models.length) { setupPage(); return; }
     if (a && !ok) { permission(a); return; }
+    if (a) weigh(cur);
     const id = cur, ms = await api("messages", { agent: cur || "" }).catch(e => { note(e.message, "bad"); return []; });
     if (id !== cur || shown !== key) return;
     if (!a && !ms.length) put(el("div", { className: "plain" }, el("h2", { textContent: left ? left + " has left" : "Plug in a drive to meet your agent" }),
       el("p", { textContent: "You can also just write. Without an agent there is no memory, so this conversation will be forgotten." }), btn("Make an agent", () => newAgent())));
     for (const m of ms) $("log").append(message(m.text, m.mine, m.time));
+    if (a && busy.has(id)) for (const x of await api("steps", { agent: id }).catch(() => [])) showStep(x);
     last();
     if (a && a.model_note) note(a.model_note);
     for (const w of a && a.wishes || []) note(a.title + " would like to read " + (w === "*" ? "everyone's" : w + "'s") + " memory.").append(btn("Open security settings", () => prefs("security"), "link"));
@@ -794,7 +894,7 @@ function on(e) {
   if (e.type === "failed") { document.querySelector("[data-job=" + e.name + "]")?.remove(); return note(e.text, "bad"); }
   if (e.type === "ready") return note(e.text + " is ready.", "kept");
   if (e.type === "user") busy.add(e.agent);
-  if (e.type === "done") { busy.delete(e.agent); refresh(); }
+  if (e.type === "done") { busy.delete(e.agent); refresh(); if (e.agent === cur) weigh(e.agent); }
   if (e.type === "moved") { if (e.agent === cur) { cur = e.text; shown = null; } return refresh(); }
   if (e.type === "gone") {
     if (e.agent === cur) { left = e.name; cur = null; shown = null; live = null; }
@@ -812,7 +912,9 @@ function on(e) {
     case "reload": note("The earlier answer stays."); shown = null; refresh(); break;
     case "thinking": if (!status || status.textContent !== "Thinking…") setStatus("Thinking…"); break;
     case "loading": case "waiting": case "status": setStatus(e.text.replace(/\.$/, "") + "…"); break;
+    case "step": showStep(e.step); break;
     case "delta": {
+      if (!live && !liveText && !e.text.trim()) break;
       setStatus(); liveText += e.text;
       const stick = atEnd();
       if (live) { live.firstChild.replaceWith(render(liveText)); live.raw = liveText; }
@@ -825,7 +927,7 @@ function on(e) {
     case "undone": { const u = $("u" + e.undo); if (u) u.replaceWith("Undone"); break; }
     case "notice": case "error": setStatus(); note(e.text, "bad"); break;
     case "cleared": shown = null; refresh(); break;
-    case "done": setStatus(); live = null; liveText = ""; working(); break;
+    case "done": setStatus(); joinUp(); live = null; liveText = ""; working(); break;
   }
 }
 
