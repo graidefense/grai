@@ -95,6 +95,7 @@ type App struct {
 	pages    map[string]*webPage // the last page of each agent
 	ratio    map[string]float64  // real tokens for each estimated one, by model
 	sizes    map[string]contextSize
+	fetched  map[string]map[string]string // pages in /work: their names and addresses
 	briefs   map[string]*brief
 	steps    map[string][]*Step
 	since    map[string]time.Time // when the exchange that is running began
@@ -132,7 +133,7 @@ func newApp() (*App, error) {
 		cfg: cfg, st: loadState(), drives: map[string]Drive{}, agents: map[string]*AgentInfo{},
 		declined: map[string]string{}, busyScan: map[string]time.Time{}, mem: map[string][]geist.Line{},
 		undos: map[string]undo{}, running: map[string]context.CancelFunc{}, queued: map[string]string{}, jobs: map[string]Event{},
-		started: time.Now(), tidied: map[string]bool{}, toolless: map[string]bool{}, pages: map[string]*webPage{}, ratio: map[string]float64{}, sizes: map[string]contextSize{}, peak: map[string]int{}, briefs: map[string]*brief{}, steps: map[string][]*Step{}, since: map[string]time.Time{}, ollamaOnly: map[string]bool{}, turn: make(chan struct{}, 1), subs: map[chan Event]bool{},
+		started: time.Now(), tidied: map[string]bool{}, toolless: map[string]bool{}, pages: map[string]*webPage{}, ratio: map[string]float64{}, sizes: map[string]contextSize{}, peak: map[string]int{}, briefs: map[string]*brief{}, fetched: map[string]map[string]string{}, steps: map[string][]*Step{}, since: map[string]time.Time{}, ollamaOnly: map[string]bool{}, turn: make(chan struct{}, 1), subs: map[chan Event]bool{},
 	}, nil
 }
 
@@ -276,6 +277,7 @@ func (a *App) dropAgent(id string) {
 	delete(a.tidied, id)
 	delete(a.steps, id)
 	delete(a.pages, id)
+	delete(a.fetched, id)
 	delete(a.briefs, id)
 	delete(a.peak, id)
 	for k, u := range a.undos {
@@ -880,7 +882,7 @@ func (a *App) system(id, task string, able bool) (sys string, err error) {
 			if web {
 				b.WriteString(strings.ReplaceAll(webHelp, "PERSON", a.me()))
 				if run {
-					b.WriteString(" Every page you open is also saved in /work/web, so your commands can work on it.")
+					b.WriteString(" Every page you open is saved as a file in /work.")
 				}
 			}
 			if run {
@@ -1662,6 +1664,7 @@ func (a *App) clear(id string) error {
 		a.saved(id)
 	}
 	a.mu.Lock()
+	delete(a.fetched, id)
 	delete(a.mem, id)
 	delete(a.steps, id)
 	delete(a.pages, id)

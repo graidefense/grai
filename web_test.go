@@ -268,16 +268,24 @@ func TestAPageInAConversation(t *testing.T) {
 	// A page can be downloaded, and commands are told where every page is.
 	mine := context.WithValue(context.Background(), turnKey{}, turnInfo{text: base + "/peas"})
 	s, err := a.open(mine, id, base+"/peas", "", "index.html")
-	if err != nil || !strings.Contains(s, "/work/index.html") || strings.Contains(s, "/work/web") || read(t, workDir(id), "index.html") != samplePage {
+	if err != nil || !strings.Contains(s, "/work/index.html") || read(t, workDir(id), "index.html") != samplePage {
 		t.Error(clip(s, 200), err)
 	}
 	if sandbox() == "" {
 		a.setRun(id, true)
-		s, err := a.open(mine, id, base+"/peas", "", "")
-		_, at, _ := strings.Cut(s, "is in /work/")
-		at, _, _ = strings.Cut(at, " ")
-		if out, e := a.run(context.Background(), id, "wc -l < "+at); err != nil || e != nil || strings.TrimSpace(out) != fmt.Sprint(strings.Count(samplePage, "\n")) {
-			t.Error(at, out, err, e)
+		for range 2 { // the second time replaces the first
+			if s, err = a.open(mine, id, base+"/peas", "", ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, at, _ := strings.Cut(s, "is saved as the file /work/")
+		at, _, _ = strings.Cut(at, ". To")
+		if out, e := a.run(context.Background(), id, "wc -l < "+at+"; ls | wc -l"); e != nil || strings.TrimSpace(out) != fmt.Sprintf("%d\n3", strings.Count(samplePage, "\n")) {
+			t.Error(at, out, e)
+		}
+		// With the next message the agent still knows where it is.
+		if sys, _ := a.system(id, "", true); strings.Count(sys, at) < 2 || !strings.Contains(sys, "Saved as /work/"+at) {
+			t.Error("forgot the file:", at)
 		}
 	}
 	msgs := []ChatMsg{{Role: "system", Content: "s"}, {Role: "tool", Content: strings.Repeat("x", 9000)}, {Role: "tool", Content: strings.Repeat("y", 9000)}}

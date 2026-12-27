@@ -6,11 +6,10 @@ An agent that you allow gets the tool `run_command`. grai starts each command wi
 
 | Path | What it is |
 | --- | --- |
-| `/work` | The agent's temporary folder. Files you drop into the window arrive here. The only place a command can write to and find again later |
+| `/work` | The agent's temporary folder. Files you drop into the window and pages that the agent opens arrive here. The only place a command can write to and find again later |
 | `/mem` | The agent's memory, read only. It changes through `remember`, where you see it and can undo it |
 | `/others/NAME` | The memory of agents it may read, read only |
 | `/usr`, `/bin`, `/lib` | Your installed programs, read only |
-| `/work/web` | The pages it opened, as `.html` and `.txt` |
 | `/tmp` | Empty for each command, at most 64 MB |
 
 Everything else is missing: your home folder, `/etc`, the agent's instructions, other agents and other drives. There is no network at all, not even to this computer. The environment is empty.
