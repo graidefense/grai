@@ -1,4 +1,4 @@
-# geist
+# geist 1
 
 AI agents in plain text files. Each folder here is an agent and has its name.
 

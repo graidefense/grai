@@ -82,7 +82,7 @@ const noTools = `You can't save anything in this conversation, so don't say that
 func fingerprint(ag *geist.Agent) string {
 	parts := []string{ag.System(), ag.Chat()}
 	for _, p := range ag.Prepended() {
-		if p.Text != strings.TrimSpace(geist.HowTo) { // grai's own text needs no permission
+		if !geist.IsHowTo(p.Text) { // grai's own text needs no permission
 			parts = append(parts, p.File, p.Text)
 		}
 	}
@@ -94,7 +94,7 @@ func fingerprint(ag *geist.Agent) string {
 func instructions(ag *geist.Agent) string {
 	s := strings.TrimSpace(ag.System() + "\n\n" + ag.Chat())
 	for _, p := range ag.Prepended() {
-		if p.Text != strings.TrimSpace(geist.HowTo) {
+		if !geist.IsHowTo(p.Text) {
 			s += "\n\n" + p.File + ":\n" + p.Text
 		}
 	}

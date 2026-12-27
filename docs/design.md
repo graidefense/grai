@@ -48,7 +48,7 @@ These rules hold inside grai. They don't stop a person with the drive, or anothe
 
 These may be useful for a later draft of [GEIST.md](../GEIST.md).
 
-- **What permission covers.** It belongs to the exact text of `system.txt`, `chat.txt` and every prepended file. The unchanged `geist.txt` doesn't count. If they change anywhere but in grai on this computer, grai asks again. Permission for tasks also covers the schedule and the task files.
+- **What permission covers.** It belongs to the exact text of `system.txt`, `chat.txt` and every prepended file. The unchanged `geist.txt` doesn't count. grai knows the text of every release, so a better wording doesn't lead to a new question. If they change anywhere but in grai on this computer, grai asks again. Permission for tasks also covers the schedule and the task files.
 - **Same name twice.** Two drives can both hold a Maxfield. They are separate agents. If one is sent a message, you choose which.
 - **Who is who in `history.txt`.** A line whose name is the folder name is the agent. Everyone else is a person.
 - **Temporary files.** The new version of a file is written as `.geist-new-NAME` beside the old one, then renamed. Names that start with a dot are ignored when reading.

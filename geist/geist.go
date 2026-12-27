@@ -6,6 +6,7 @@
 package geist
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -29,6 +31,7 @@ const tmpPrefix = ".geist-new-"
 var (
 	ErrFull     = errors.New("the drive is full, so nothing was changed")
 	ErrReadOnly = errors.New("the drive is write-protected, so nothing was changed")
+	ErrNewer    = errors.New("the files there use a newer geist layout, so nothing was changed. A newer version of this app may know it")
 	ErrName     = errors.New("that name can't be used for a file")
 )
 
@@ -106,6 +109,9 @@ func (d *Drive) Exists(name string) bool {
 // drive out leaves either the old file or the new one. When Write returns
 // nil, the data is on the drive.
 func (d *Drive) Write(name, text string) error {
+	if d.Layout() > Layout {
+		return ErrNewer
+	}
 	dir := path.Dir(name)
 	if err := d.real(name); err != nil {
 		return err
@@ -409,6 +415,38 @@ func (d *Drive) prepare() error {
 	return d.Write("agents/"+HowToFile, HowTo)
 }
 
+// Layout is the version of the layout that this package knows. It counts the
+// meaning of the files, not the wording of geist.txt.
+const Layout = 1
+
+// Layout returns the number in the first line of geist.txt, "# geist 1".
+// Without one it is 1. It says how to handle the files, never whether to
+// trust them.
+func (d *Drive) Layout() int {
+	s, _ := d.Read("agents/" + HowToFile)
+	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "# geist"))); err == nil && n > 0 {
+		return n
+	}
+	return 1
+}
+
+// earlier holds the SHA-256 sums of the texts that HowTo had in earlier
+// releases. Add the old one here whenever the text changes, so that agents who
+// carry it don't need a new permission.
+var earlier = map[string]bool{
+	"01fe779088d56c98f6284e8462fd59b85265413b275fd10a416d529b04331680": true,
+	"abbec40fb0e481cf1b162e8a589c78d2a4620d51d3335c1ac234fc86ba0844ce": true, // 0.8.0
+	"7daffef374d843c4881b5730209041faf971f046aa7b53813266e1ee2cd0bd80": true, // 0.8.2
+}
+
+// IsHowTo says whether a text is the standard geist.txt, now or in an earlier
+// release. It compares every character: one changed word is another text.
+func IsHowTo(text string) bool {
+	text = strings.TrimSpace(text)
+	return text == strings.TrimSpace(HowTo) || earlier[fmt.Sprintf("%x", sha256.Sum256([]byte(text)))]
+}
+
 // Part is a text that goes before system.txt.
 type Part struct{ File, Text string }
 
@@ -429,7 +467,7 @@ func (a *Agent) Prepended() (out []Part) {
 
 // HowTo is the whole layout in a few words. It is kept extra small, because
 // a model reads it before every conversation.
-const HowTo = `# geist
+const HowTo = `# geist 1
 
 AI agents in plain text files. Each folder here is an agent and has its name.
 

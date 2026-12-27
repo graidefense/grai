@@ -67,6 +67,8 @@ An agent has to know how its own files work. This proposal is too long to read b
 
 The app writes it once and never overwrites it. All agents in the folder share it.
 
+Its first line is `# geist 1`. The number is the version of the layout, and this proposal describes version 1. It stays the same as long as the files keep their meaning, however the wording changes or the app grows. Without a number it is 1. An app that finds a higher number than it knows can still show the texts, but shouldn’t write to them. The number says how to handle the files. It is no reason to trust them, because anyone can write it.
+
 ### cfg: who the agent is
 
 - `system.txt` is always read. It is the only file an agent must have. Keep it short, because small computers can only give a model a small amount of text at once.

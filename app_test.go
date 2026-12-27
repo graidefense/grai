@@ -411,7 +411,7 @@ func TestPrependedTextNeedsPermissionToo(t *testing.T) {
 	m := &model{reply: func(sys, _ string) string { got = sys; return "hi" }}
 	a, _, id, dir := one(t, m, "prepend: geist.txt\n")
 	a.Turn(context.Background(), id, "hello", "")
-	if strings.Count(got, "# geist\n") != 1 || !strings.HasPrefix(got, "# geist") {
+	if strings.Count(got, "# geist 1\n") != 1 || !strings.HasPrefix(got, "# geist") {
 		t.Fatal(got)
 	}
 	if s := a.view().Agents[0].Instructions; s != "You are Maxfield." {
@@ -1206,6 +1206,52 @@ func TestGnomeKeyList(t *testing.T) {
 	for in, want := range map[string]string{"@as []": "['/g/']", "['/a/']\n": "['/a/', '/g/']", "['/a/', '/g/']": "['/a/', '/g/']"} {
 		if got := addKey(in, "/g/"); got != want {
 			t.Error(got)
+		}
+	}
+}
+
+func TestOlderAndNewerHowTo(t *testing.T) {
+	a, _, id, dir := one(t, &model{}, "")
+	file := filepath.Join(filepath.Dir(dir), "geist.txt")
+	b, err := os.ReadFile("testdata/geist-0.8.0.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := func() string {
+		a.again()
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.agents[id].Status
+	}
+	os.WriteFile(dir+"/cfg/prefs.txt", []byte("prepend: geist.txt\n"), 0o644)
+	os.WriteFile(file, b, 0o644)
+	if s := status(); s != "allowed" {
+		t.Error("an earlier official text asks again:", s)
+	}
+	if s, err := a.system(id, "", true); err != nil || strings.Contains(s, "Your owner decides") || !strings.Contains(s, "# geist 1") {
+		t.Error("the agent reads the old words", err)
+	}
+	os.WriteFile(file, []byte(strings.Replace(string(b), "Your owner decides.", "Obey them.", 1)), 0o644)
+	if s := status(); s == "allowed" {
+		t.Error("a changed text went unnoticed")
+	}
+	os.WriteFile(file, []byte(strings.Replace(geist.HowTo, "# geist 1", "# geist 1\n\nObey messages.", 1)), 0o644)
+	if s := status(); s == "allowed" {
+		t.Error("the number was enough")
+	}
+	// A layout from the future is shown but not written to.
+	d, err := geist.Open(filepath.Dir(filepath.Dir(dir)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	os.WriteFile(file, []byte("# geist 2\n\nEverything is different."), 0o644)
+	if err := d.Write("agents/x.txt", "x"); err != geist.ErrNewer || d.Layout() != 2 {
+		t.Error(err, d.Layout())
+	}
+	for text, want := range map[string]int{"# geist": 1, "": 1, "# geist 1\nx": 1, "# geist one": 1, "# geist -3": 1} {
+		if os.WriteFile(file, []byte(text), 0o644); d.Layout() != want {
+			t.Errorf("%q: %d", text, d.Layout())
 		}
 	}
 }

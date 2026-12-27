@@ -789,6 +789,9 @@ func (a *App) system(id, task string, able bool) (sys string, err error) {
 		// The agent brings its own how-to. If it has none, it gets ours.
 		known := false
 		for _, p := range ag.Prepended() {
+			if geist.IsHowTo(p.Text) {
+				p.Text = strings.TrimSpace(geist.HowTo) // in today's words
+			}
 			b.WriteString(p.Text + "\n\n")
 			known = known || p.File == geist.HowToFile
 		}
