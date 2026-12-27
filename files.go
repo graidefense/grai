@@ -20,7 +20,7 @@ import (
 )
 
 // Each agent has a temporary folder on this computer: /work in the sandbox.
-// Files that the owner drops into the window are copied there, and commands
+// Files that the user drops into the window are copied there, and commands
 // leave their results there. It is never on the agent's drive, so files can
 // be large, and it is emptied when the agent leaves, when the conversation is
 // emptied, and when grai stops.

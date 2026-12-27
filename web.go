@@ -36,7 +36,7 @@ const (
 	askTime  = 5 * time.Minute
 )
 
-// Opening is a page that waits for the owner's approval.
+// Opening is a page that waits for the user's approval.
 type Opening struct {
 	ID    string `json:"id"`
 	Agent string `json:"agent"`
@@ -106,7 +106,7 @@ func public(ip netip.Addr) bool {
 }
 
 // webClient looks at the address that a name really leads to, at the moment
-// of connecting, so that no name can point into the owner's own network.
+// of connecting, so that no name can point into the user's own network.
 var webClient = &http.Client{
 	Transport: &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
@@ -132,7 +132,7 @@ var webClient = &http.Client{
 }
 
 // isProxy says whether an address is the proxy that this computer is set to
-// use. Such a proxy may well be in the owner's own network.
+// use. Such a proxy may well be in the user's own network.
 func isProxy(addr string) bool {
 	for _, s := range []string{"http://example.com", "https://example.com"} {
 		u, _ := url.Parse(s)
@@ -152,7 +152,7 @@ func isProxy(addr string) bool {
 	return false
 }
 
-// wrote says whether the owner's own message holds this address.
+// wrote says whether the user's own message holds this address.
 func wrote(text string, u *url.URL) bool {
 	for _, w := range strings.Fields(text) {
 		w = strings.Trim(w, "<>()[]\"'`,;!?“”„")
@@ -168,7 +168,7 @@ func wrote(text string, u *url.URL) bool {
 	return false
 }
 
-// consent asks the owner about one address and waits for the answer.
+// consent asks the user about one address and waits for the answer.
 func (a *App) consent(ctx context.Context, id string, u *url.URL) error {
 	turn, _ := ctx.Value(turnKey{}).(turnInfo)
 	a.mu.Lock()
@@ -214,7 +214,7 @@ func (a *App) consent(ctx context.Context, id string, u *url.URL) error {
 	}
 }
 
-// answerOpening passes on what the owner decided: "", "once" or "always".
+// answerOpening passes on what the user decided: "", "once" or "always".
 func (a *App) answerOpening(key, answer string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -413,7 +413,7 @@ func (a *App) fetch(ctx context.Context, id string, u *url.URL) (*webPage, error
 	return p, nil
 }
 
-// saveFile puts a download beside the owner's files.
+// saveFile puts a download beside the user's files.
 func (a *App) saveFile(id string, u *url.URL, res *http.Response, kind string) (*webPage, error) {
 	if res.ContentLength > fileMax {
 		return nil, fmt.Errorf("the file is larger than %s", human(fileMax))
@@ -480,7 +480,7 @@ func (a *App) keepPage(id string, u *url.URL, src, text string) {
 
 const webHelp = `
 
-You may open web pages with fetch_page. OWNER sees each address and may be asked first. Use it when you need something current, or when OWNER gives you an address. To find a page, you can search Wikipedia: https://en.wikipedia.org/w/index.php?search=WORDS. An address is sent to that site, so never put anything private into it. Say which page a fact comes from.`
+You may open web pages with fetch_page. PERSON sees each address and may be asked first. Use it when you need something current, or when PERSON gives you an address. To find a page, you can search Wikipedia: https://en.wikipedia.org/w/index.php?search=WORDS. An address is sent to that site, so never put anything private into it. Say which page a fact comes from.`
 
 // decode turns the older encodings of Western Europe into UTF-8.
 func decode(b []byte, charset string) string {

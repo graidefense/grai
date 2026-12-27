@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Config is ~/.config/grai/config.json. The owner may edit it by hand.
+// Config is ~/.config/grai/config.json. The user may edit it by hand.
 type Config struct {
 	Name       string   `json:"name"`                  // how you appear in the conversation
 	Folders    []string `json:"folders,omitempty"`     // folders to treat like a drive

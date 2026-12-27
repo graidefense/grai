@@ -63,7 +63,7 @@ type Event struct {
 	Total int64   `json:"total,omitempty"`
 }
 
-// Pending is a message between agents that waits for the owner's approval.
+// Pending is a message between agents that waits for the user's approval.
 type Pending struct {
 	ID      string   `json:"id"`
 	From    string   `json:"from"`
@@ -95,7 +95,7 @@ type App struct {
 	models   []Model
 	gpus     []GPU
 	running  map[string]context.CancelFunc
-	queued   map[string]string // what the owner wrote during an answer
+	queued   map[string]string // what the user wrote during an answer
 	jobs     map[string]Event
 	tidied   map[string]bool
 	toolless map[string]bool // models on a server that turned out not to call tools
@@ -129,7 +129,7 @@ func newApp() (*App, error) {
 	}, nil
 }
 
-// me is how the owner appears in conversations.
+// me is how the user appears in conversations.
 func (a *App) me() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -359,7 +359,7 @@ func (a *App) scan(d Drive) {
 	}
 }
 
-// toFront picks the agent to show when a drive is plugged in: the owner has
+// toFront picks the agent to show when a drive is plugged in: the user has
 // just put it there, so they want to talk to it. The drives of a hub arrive
 // one after another, and only the first of them counts.
 func (a *App) toFront(d Drive, arrived []*AgentInfo) *AgentInfo {
@@ -380,7 +380,7 @@ func (a *App) toFront(d Drive, arrived []*AgentInfo) *AgentInfo {
 }
 
 // decide fills in what this computer has decided about an agent. Permission
-// belongs to the exact instructions the owner saw. If they change on another
+// belongs to the exact instructions the user saw. If they change on another
 // computer, or on a copied drive, grai asks again.
 func (a *App) decide(in *AgentInfo) {
 	switch p, ok := a.st.Allowed[in.key]; {
@@ -408,7 +408,7 @@ func (a *App) decide(in *AgentInfo) {
 	in.Wishes = a.wishes(in)
 }
 
-// chooseModel follows the owner's choice here, then the agent's preferences,
+// chooseModel follows the user's choice here, then the agent's preferences,
 // then the default. A model on somebody else's server is never chosen silently.
 func (a *App) chooseModel(in *AgentInfo) (string, string) {
 	if in != nil {
@@ -434,7 +434,7 @@ func (a *App) chooseModel(in *AgentInfo) (string, string) {
 	return a.guessModel(), note
 }
 
-// guessModel picks a model when the owner hasn't named a default: the one
+// guessModel picks a model when the user hasn't named a default: the one
 // chosen most often for agents here, then the best of our suggestions that is
 // installed and suits this computer, then any that can call tools.
 func (a *App) guessModel() string {
@@ -636,7 +636,7 @@ func (a *App) messages(id string) ([]geist.Line, error) {
 // the drive can't be written. It returns old messages that are about to go.
 //
 // With cut set, the last messages of the conversation make room for these:
-// the owner asked again, or changed what they had written.
+// the user asked again, or changed what they had written.
 func (a *App) keep(id string, lines []geist.Line, cut int) (old []geist.Line) {
 	kept := false
 	a.mu.Lock()
@@ -682,7 +682,7 @@ func (a *App) keep(id string, lines []geist.Line, cut int) (old []geist.Line) {
 	return old
 }
 
-// Say takes a message from the owner. During an answer it waits its turn.
+// Say takes a message from the user. During an answer it waits its turn.
 func (a *App) Say(id, text string) {
 	a.mu.Lock()
 	if a.running[id] != nil {
@@ -698,7 +698,7 @@ func (a *App) Say(id, text string) {
 	go a.Turn(context.Background(), id, text, "")
 }
 
-// takeQueued empties the queue: to send it, or to give it back to the owner.
+// takeQueued empties the queue: to send it, or to give it back to the user.
 func (a *App) takeQueued(id string) string {
 	a.mu.Lock()
 	text := a.queued[id]
@@ -710,7 +710,7 @@ func (a *App) takeQueued(id string) string {
 	return text
 }
 
-// Again answers a message of the owner anew, perhaps with other words. n is
+// Again answers a message of the user anew, perhaps with other words. n is
 // its place counted from the end. It and everything after it are replaced,
 // but only once there is something to replace them with.
 func (a *App) Again(id, before, text string, n int) error {
@@ -731,7 +731,7 @@ func (a *App) Again(id, before, text string, n int) error {
 	return nil
 }
 
-// Turn runs one exchange: an answer to the owner, or a scheduled task.
+// Turn runs one exchange: an answer to the user, or a scheduled task.
 func (a *App) Turn(parent context.Context, id, text, task string) error {
 	return a.exchange(parent, id, text, task, 0)
 }
@@ -870,13 +870,13 @@ func (a *App) system(id, task string, able bool) (sys string, err error) {
 			run, web := a.mayRun(a.agents[id]), a.mayOpen(a.agents[id])
 			a.mu.Unlock()
 			if web {
-				b.WriteString(strings.ReplaceAll(webHelp, "OWNER", a.me()))
+				b.WriteString(strings.ReplaceAll(webHelp, "PERSON", a.me()))
 				if run {
 					b.WriteString(" Pages you open are kept in /work/web, as .html and .txt.")
 				}
 			}
 			if run {
-				b.WriteString(strings.ReplaceAll(runHelp, "OWNER", a.me()) + filesText(id))
+				b.WriteString(strings.ReplaceAll(runHelp, "PERSON", a.me()) + filesText(id))
 			}
 		}
 		if in := ag.Inbox(); len(in) > 0 {
@@ -1389,7 +1389,7 @@ func (a *App) tidy(ctx context.Context, id string, be Backend) {
 	}
 }
 
-// propose asks the owner before a message goes to another agent.
+// propose asks the user before a message goes to another agent.
 func (a *App) propose(id, to, text string) {
 	a.mu.Lock()
 	from := a.agents[id]
@@ -1470,7 +1470,7 @@ func (a *App) setModel(id, name string) error {
 	return err
 }
 
-// preferModel writes the current model to prefs.txt, because the owner asked.
+// preferModel writes the current model to prefs.txt, because the user asked.
 func (a *App) preferModel(id string) error {
 	err := a.with(id, func(in AgentInfo, ag *geist.Agent) error {
 		old, _ := ag.Cfg("prefs.txt")
@@ -1496,7 +1496,7 @@ func (a *App) rescan(id string) {
 	}
 }
 
-// editable are the files the interface shows. The owner may change them all.
+// editable are the files the interface shows. The user may change them all.
 var editable = map[string]string{"memory": "mem/memory.txt", "instructions": "cfg/system.txt", "chat": "cfg/chat.txt"}
 
 func (a *App) readFile(id, which string) (s string, err error) {
@@ -1535,7 +1535,7 @@ func (a *App) writeFile(id, which, before, text string) error {
 			return err
 		}
 		a.mu.Lock()
-		if in.Status == "allowed" { // the owner made this change here
+		if in.Status == "allowed" { // the user made this change here
 			a.st.Allowed[in.key] = fingerprint(ag)
 			a.st.save()
 		}
@@ -1549,7 +1549,7 @@ func (a *App) writeFile(id, which, before, text string) error {
 	return err
 }
 
-// create makes a new agent on a drive. The owner wrote it here, so it needs
+// create makes a new agent on a drive. The user wrote it here, so it needs
 // no further permission.
 func (a *App) create(driveID, name, instructions string) (string, error) {
 	a.mu.Lock()

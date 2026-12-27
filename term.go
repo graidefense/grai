@@ -299,7 +299,7 @@ func chat(c Client) error {
 			note(fmt.Sprintf("Messages in the inbox: %d. They are read with your next message.", a.Unread))
 		}
 	}
-	// questions shows what waits for the owner's decision, once each.
+	// questions shows what waits for the user's decision, once each.
 	questions := func() {
 		n := 0
 		for i, a := range v.Agents {

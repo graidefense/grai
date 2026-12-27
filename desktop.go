@@ -135,7 +135,7 @@ func (w *window) open() (string, error) {
 	return "opened", nil
 }
 
-// links are the only web pages the window can open. They go to the owner's
+// links are the only web pages the window can open. They go to the user's
 // ordinary browser, because the window itself has no way out.
 var links = map[string]string{
 	"fram":      "https://machdyne.com/ferrit/",
@@ -226,7 +226,7 @@ func notify(title, text string) {
 	}
 }
 
-// The setup steps below change the owner's desktop, so each one is only run
+// The setup steps below change the user's desktop, so each one is only run
 // after a yes in `grai setup`.
 
 const keysPath = "org.gnome.settings-daemon.plugins.media-keys"
@@ -309,7 +309,7 @@ func launcherFile() string {
 }
 
 // refreshIcon brings the icon of an earlier version up to date. It only
-// touches the menu entry if the owner has one.
+// touches the menu entry if the user has one.
 func refreshIcon() {
 	os.WriteFile(iconFile(), icon, 0o644)
 	b, err := os.ReadFile(launcherFile())

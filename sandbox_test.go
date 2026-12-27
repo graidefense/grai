@@ -66,7 +66,7 @@ func TestSandbox(t *testing.T) {
 		t.Error("output:", len(out))
 	}
 	start := time.Now()
-	c2, cancel := context.WithTimeout(ctx, 300*time.Millisecond) // the owner presses stop
+	c2, cancel := context.WithTimeout(ctx, 300*time.Millisecond) // the user presses stop
 	defer cancel()
 	a.run(c2, id["alan"], "sleep 30 & sleep 30")
 	if time.Since(start) > 4*time.Second {

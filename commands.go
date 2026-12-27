@@ -45,7 +45,7 @@ var dateRe = regexp.MustCompile(`^\d{4}-\d\d-\d\d`)
 
 var portSuffix = regexp.MustCompile(`^(.*) \((?:port )?(.+)\)$`)
 
-// place finds a drive by what the owner typed. No name means the computer.
+// place finds a drive by what the user typed. No name means the computer.
 func (v View) place(s string) (Drive, error) {
 	s = strings.ToLower(strings.TrimSpace(s))
 	var hits []Drive
@@ -377,8 +377,8 @@ func showAccess(c Client) error {
 	return nil
 }
 
-// edit opens an agent's instructions in the owner's editor. Saving through
-// grai keeps the permission, because the owner made the change here.
+// edit opens an agent's instructions in the user's editor. Saving through
+// grai keeps the permission, because the user made the change here.
 func edit(c Client, a AgentInfo) error {
 	if a.Status != "allowed" {
 		return fmt.Errorf("%s isn't allowed on this computer yet. First: grai allow %s", a.Title, a.Name)
@@ -410,7 +410,7 @@ func edit(c Client, a AgentInfo) error {
 	after, rerr := os.ReadFile(file)
 	if err == nil && rerr == nil && string(after) != before {
 		err = c.post("write", Request{Agent: a.ID, Name: "instructions", Before: before, Text: string(after)}, nil)
-		if err != nil { // don't lose what the owner wrote
+		if err != nil { // don't lose what the user wrote
 			return fmt.Errorf("%w. Your text is in %s", err, file)
 		}
 		fmt.Println("Saved. " + a.Title + " follows it from the next message.")

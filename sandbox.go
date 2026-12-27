@@ -242,4 +242,4 @@ func (a *App) setRun(id string, yes bool) error {
 
 const runHelp = `
 
-You may run commands with run_command. They run in a sandbox on OWNER's computer, in a shell with its usual programs. There is no network. /work is your folder for files. OWNER can add files to it and take results from it. It is temporary, so remember what matters. /mem holds your memory, read only: use the remember tool to change it. /tmp is emptied after each command.`
+You may run commands with run_command. They run in a sandbox on PERSON's computer, in a shell with its usual programs. There is no network. /work is your folder for files. PERSON can add files to it and take results from it. It is temporary, so remember what matters. /mem holds your memory, read only: use the remember tool to change it. /tmp is emptied after each command.`

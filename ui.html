@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='6' fill='%23696969'/%3E%3Cpath transform='translate(8.2 4.6) scale(1.2)' fill='%23fff' d='M0 0h13v4H4v8h3v4H0zM6 6h7v13H9v-9H6z'/%3E%3C/svg%3E">
 <style>
 /* Cold steel, with the two colours steel takes on when it is tempered:
-   blue for what is active, straw for what waits for the owner. */
+   blue for what is active, straw for what waits for the user. */
 :root {
   --steel: #d6dde0; --plate: #eef1f2; --ink: #16212a; --soft: #485861; --edge: #aebbc1;
   --blue: #2b5a8c; --on-blue: #fff; --straw: #8a6212; --straw-bg: #f1e4c2; --empty: #c3cdd2;
@@ -549,7 +549,7 @@ function last() {
   const ms = all();
   ms.forEach((m, i) => m.classList.toggle("last", i === ms.length - 1));
 }
-// askAgain asks for a new answer to one of the owner's messages. What follows it is replaced.
+// askAgain asks for a new answer to one of the user's messages. What follows it is replaced.
 const askAgain = (m, text) => { const ms = all(); return api("again", { agent: cur || "", before: m.raw, text, n: ms.length - ms.indexOf(m) }); };
 function retry(m) {
   const ms = all();

@@ -253,7 +253,7 @@ func (a *Agent) Cfg(name string) (string, error) {
 	return a.d.Read(a.p("cfg/" + name))
 }
 
-// SetCfg writes a file in cfg/. Only call it when the owner asked for it.
+// SetCfg writes a file in cfg/. Only call it when the user asked for it.
 func (a *Agent) SetCfg(name, text string) error {
 	if !plainName(name) {
 		return ErrName
@@ -364,7 +364,7 @@ func SafeName(s string) string {
 }
 
 // New creates an agent with everything switched on. historyKB is the limit
-// written into history.txt; 0 means the usual 32 KB. The owner can delete
+// written into history.txt; 0 means the usual 32 KB. The user can delete
 // history.txt or any other optional file to switch that part off.
 func (d *Drive) New(name, instructions, model string, historyKB int) (*Agent, error) {
 	if historyKB < 1 || historyKB > MaxFile>>10 {

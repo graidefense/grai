@@ -25,7 +25,7 @@ import (
 var page []byte
 
 // Runtime tells other grai commands how to reach the running one. The file
-// is readable by its owner only.
+// is readable by its user only.
 type Runtime struct {
 	URL     string `json:"url"`
 	Token   string `json:"token"`

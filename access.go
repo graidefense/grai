@@ -43,7 +43,7 @@ func (a *App) setRule(key string, r Rule) {
 }
 
 // mayRead is the one place that decides. Both agents must be allowed on this
-// computer, with the instructions the owner saw. The caller holds a.mu.
+// computer, with the instructions the user saw. The caller holds a.mu.
 func (a *App) mayRead(reader, target *AgentInfo) bool {
 	return reader != nil && target != nil && reader.key != target.key &&
 		reader.Status == "allowed" && target.Status == "allowed" && a.st.Access[reader.key].covers(target.key)

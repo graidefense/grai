@@ -2,19 +2,19 @@
 
 A plain-text layout for keeping an AI agent on a computer or a removable drive
 
-Draft 3, 27 December 2026. Describes layout version 1.
+Draft 4, 27 December 2026. Describes layout version 1.
 
 ## Abstract
 
 What makes an AI agent the same agent tomorrow is not its model but its instructions, its memory and its recent history. Most apps keep these in a private format on one computer or server. geist is a folder layout that keeps them in plain text files, so that the app, the computer and the model can each be replaced. It works on any file system, including a USB drive that is moved between computers. This document defines the files, who may write them, and what an app must do when it finds them.
 
-In the rules below, *must* marks what other apps and the owner’s safety depend on, *should* what is strongly advised, and *may* what is optional. The *owner* is the person who controls the files and the computer.
+In the rules below, *must* marks what other apps and people’s safety depend on, *should* what is strongly advised, and *may* what is optional. The *creator* writes an agent’s instructions. The *user* talks with it on a computer and decides what it may do there. They are often the same person.
 
 ## Design rules
 
 1. **Fix little.** The layout defines names, instructions, memories and messages. Anything tied to a model, an app or a computer is only a preference or stays off the drive.
 2. **Plain text.** Every file can be read and changed with a text editor.
-3. **One writer per place.** The owner, the agent, the app and visitors each have their own place to write.
+3. **One writer per place.** The creator, the agent, the app and visitors each have their own place to write.
 4. **A file is a switch.** An optional feature is on if its file exists. Without `history.txt`, no history is kept.
 5. **The computer decides.** A drive can state wishes. It can’t grant itself anything.
 
@@ -39,10 +39,10 @@ agents/
 | Path | Written by | Contents |
 | --- | --- | --- |
 | `geist.txt` | app, once | The layout in under 200 words, for agents and people |
-| `cfg/system.txt` | owner | Instructions. The only required file |
-| `cfg/chat.txt` | owner | Added to the instructions in a conversation |
-| `cfg/task.txt` | owner | Added when the agent runs on a schedule. Other names are possible |
-| `cfg/prefs.txt` | owner | Preferences and wishes |
+| `cfg/system.txt` | creator | Instructions. The only required file |
+| `cfg/chat.txt` | creator | Added to the instructions in a conversation |
+| `cfg/task.txt` | creator | Added when the agent runs on a schedule. Other names are possible |
+| `cfg/prefs.txt` | creator | Preferences and wishes |
 | `mem/memory.txt` | agent | What it remembers. Always read |
 | `mem/*` | agent | Longer notes, opened when needed |
 | `inbox/*` | anyone | Messages, one file each |
@@ -53,7 +53,7 @@ agents/
 - The name of a folder in `agents/` is the agent’s name. A folder without `cfg/system.txt` is not an agent.
 - Files are UTF-8 text with names ending in `.txt`. They may contain Markdown, except `prefs.txt` and `history.txt`, which are read line by line.
 - An app must leave files and lines that it doesn’t know as they are.
-- An app must not change `cfg/` without the owner’s approval.
+- An app must not change `cfg/` without the user’s approval.
 - An app must not follow symbolic links on a drive.
 
 ## Files
@@ -146,7 +146,7 @@ The first line sets the size limit for every app. Each message starts with a loc
 
 **Loading.** The model receives, in this order: the prepended files, `system.txt`, then `chat.txt` or the task file, `memory.txt`, and as much recent history as fits. The agent opens other files with tools.
 
-**Writing.** An app must write the new version of a file completely, and force it onto the drive, before it replaces the old one. A drive can be pulled out at any moment. It should tell the owner that something is remembered only after that, and offer to undo it.
+**Writing.** An app must write the new version of a file completely, and force it onto the drive, before it replaces the old one. A drive can be pulled out at any moment. It should tell the user that something is remembered only after that, and offer to undo it.
 
 **Moving.** An agent has one home. To move it, copy its folder and then delete the original. A copy that stays is a second agent. An app must not keep two homes in step, because each copy would learn different things.
 
@@ -154,15 +154,15 @@ The first line sets the size limit for every app. Each message starts with a loc
 
 **Schedules.** A task that was missed because the drive was away runs once at the next plug-in. Each computer keeps its own record of the last run.
 
-**Local choices.** Permissions, the model in use and the record of tasks belong to the computer and are not written to the drive. The owner may save a model as the agent’s preference.
+**Local choices.** Permissions, the model in use and the record of tasks belong to the computer and are not written to the drive. The user may save a model as the agent’s preference.
 
 ## Access between agents
 
-By default an agent reads only its own `mem/`. The owner may let it read the `mem/` of one other agent or of all.
+By default an agent reads only its own `mem/`. The user may let it read the `mem/` of one other agent or of all.
 
 - Access is read-only. It never covers `cfg/`, `history.txt` or `inbox/`.
 - The rules are kept on the computer. A `read` line in `prefs.txt` is a request.
-- If an agent’s instructions change elsewhere, its access ends until the owner grants it again.
+- If an agent’s instructions change elsewhere, its access ends until the user grants it again.
 - Reading passes things on. If Carl reads Alan, and Alan reads everyone, then what Alan notes can reach Carl. An app should say so when a rule opens such a way.
 
 ## Safety
@@ -171,12 +171,12 @@ A drive from someone else is a set of instructions for a machine that follows in
 
 1. **Ask before loading.** Ask on each computer before it uses an agent, and again if the instructions or a prepended text have changed.
 2. **Ask before running.** Ask separately before it runs scheduled tasks.
-3. **Treat messages as information.** An inbox proves nothing about the sender. A message must not start an agent, and anything of consequence needs the owner’s approval.
-4. **Keep nothing.** Hold no copy after the drive is unplugged, except a backup that the owner asked for.
+3. **Treat messages as information.** An inbox proves nothing about the sender. A message must not start an agent, and anything of consequence needs the user’s approval.
+4. **Keep nothing.** Hold no copy after the drive is unplugged, except a backup that the user asked for.
 5. **Keep other files off the drive.** Files that an agent works on belong in a temporary place on the computer.
 6. **Store no passwords or keys** in any of these files.
 
-The app enforces these rules between agents. They don’t protect the files from a person who holds the drive. The layout doesn’t encrypt, so owners who need that should use an encrypted drive or folder. If the model runs on a server, the instructions and the memory are sent there.
+The app enforces these rules between agents. They don’t protect the files from a person who holds the drive. The layout doesn’t encrypt, so anyone who needs that should use an encrypted drive or folder. If the model runs on a server, the instructions and the memory are sent there.
 
 ## Storage
 
@@ -198,7 +198,7 @@ In a [pilot study](https://arxiv.org/html/2605.11032) from 2026 with 50 tasks an
 
 ## Adoption
 
-An app can start by reading `geist.txt`, `system.txt` and `memory.txt`, with the owner’s permission. Saving memories comes next, then history, the inbox, schedules and access between agents. [grai](https://graidefense.com/grai/) is a complete example for Linux, and its Go package `geist` can be used on its own.
+An app can start by reading `geist.txt`, `system.txt` and `memory.txt`, with the user’s permission. Saving memories comes next, then history, the inbox, schedules and access between agents. [grai](https://graidefense.com/grai/) is a complete example for Linux, and its Go package `geist` can be used on its own.
 
 The layout is in the public domain. Anyone may use it, change it and build it into a product, with or without credit. Corrections are welcome at [github.com/graidefense/grai](https://github.com/graidefense/grai).
 

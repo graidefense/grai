@@ -27,7 +27,7 @@ type Drive struct {
 	Dir      string `json:"dir"`
 	Dev      string `json:"dev,omitempty"` // sdb1; empty for a folder
 	UUID     string `json:"-"`
-	Label    string `json:"label"` // what the owner calls it
+	Label    string `json:"label"` // what the user calls it
 	Kind     string `json:"kind"`  // Kaltstahl, FERRIT, USB drive, Folder
 	FRAM     bool   `json:"fram"`
 	Machdyne bool   `json:"machdyne"`
@@ -53,7 +53,7 @@ func (d Drive) key() string {
 }
 
 // open gives access for one operation. Nothing stays open in between, because
-// that would stop the owner from ejecting the drive.
+// that would stop the user from ejecting the drive.
 func (d Drive) open() (*geist.Drive, error) {
 	st, err := os.Stat(d.Dir)
 	if err != nil {
@@ -271,7 +271,7 @@ func (m mounter) check(mounted []Drive, now time.Time) (blank []Drive) {
 			m[dev] = s
 		}
 		if have[dev] {
-			s.tried = true // ejected by the owner later: don't mount it again
+			s.tried = true // ejected by the user later: don't mount it again
 			continue
 		}
 		if !s.tried && now.Sub(s.since) > 4*time.Second {

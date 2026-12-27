@@ -11,7 +11,7 @@ import (
 )
 
 // The tools an agent has. They reach only its own mem/ and inbox, the memory
-// of agents it may read, and, with the owner's approval, other inboxes.
+// of agents it may read, and, with the user's approval, other inboxes.
 var tools = json.RawMessage(`[
 {"type":"function","function":{"name":"remember","description":"Keep one fact for later conversations. Each fact has a short name, and may be grouped under a heading, written heading:name. Using a name again replaces the old value.","parameters":{"type":"object","properties":{"name":{"type":"string","description":"for example: favourite colour, or garden:south wall"},"value":{"type":"string","description":"the fact itself, one line"}},"required":["name","value"]}}},
 {"type":"function","function":{"name":"forget","description":"Remove a fact from your memory.","parameters":{"type":"object","properties":{"name":{"type":"string","description":"the name of the fact, or heading:name"}},"required":["name"]}}},
@@ -95,7 +95,7 @@ func fingerprint(ag *geist.Agent) string {
 	return hash(parts...)
 }
 
-// instructions is what the owner is shown before allowing an agent. The
+// instructions is what the user is shown before allowing an agent. The
 // standard geist.txt is left out, but not one that somebody has changed.
 func instructions(ag *geist.Agent) string {
 	s := strings.TrimSpace(ag.System() + "\n\n" + ag.Chat())

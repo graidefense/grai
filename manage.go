@@ -42,7 +42,7 @@ func (a *App) place(id string) (Drive, error) {
 }
 
 // copyAgent copies an agent, or moves it when move is set. A move takes the
-// owner's decisions with it. A copy is a new agent, and starts without access
+// user's decisions with it. A copy is a new agent, and starts without access
 // to anybody's memory.
 func (a *App) copyAgent(id, drive, name string, move bool) (string, error) {
 	newID := ""
@@ -228,7 +228,7 @@ func (a *App) backups() []Backup {
 }
 
 // restore brings a backup back. An agent that is in the way is backed up and
-// replaced, but only when the owner said so.
+// replaced, but only when the user said so.
 func (a *App) restore(name, when, drive string, replace bool) (Backup, error) {
 	var b Backup
 	for _, x := range a.backups() { // newest first
@@ -283,7 +283,7 @@ func (a *App) restore(name, when, drive string, replace bool) (Backup, error) {
 
 var errThere = errors.New("an agent with that name is already there")
 
-// remove deletes an agent for good. The owner may ask for a backup first.
+// remove deletes an agent for good. The user may ask for a backup first.
 func (a *App) remove(id string, keep bool) error {
 	return a.quietly(func() error {
 		if keep {

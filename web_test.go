@@ -88,7 +88,7 @@ func TestWebAddresses(t *testing.T) {
 			t.Error(ip)
 		}
 	}
-	// A name that leads into the owner's network is caught when connecting.
+	// A name that leads into the user's network is caught when connecting.
 	if _, err := webClient.Get("http://localhost:1/"); err == nil || !strings.Contains(err.Error(), "your own network") {
 		t.Error(err)
 	}
@@ -163,7 +163,7 @@ func TestOpeningPagesNeedsAYes(t *testing.T) {
 	if len(a.view().Opening) != 0 {
 		t.Error("still waiting")
 	}
-	// The owner's own address needs no question, but nothing added to it.
+	// The user's own address needs no question, but nothing added to it.
 	mine := context.WithValue(ctx, turnKey{}, turnInfo{text: "Read " + base + "/peas please"})
 	if _, err := a.open(mine, id, base+"/peas", ""); err != nil {
 		t.Error(err)
