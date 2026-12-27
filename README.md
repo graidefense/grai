@@ -1,5 +1,7 @@
 # grai
 
+[![Your AI agent, in plain text files that you own. grai is a small chat app for Linux.](docs/preview.png)](https://graidefense.com/grai/)
+
 Your AI agents, in plain text files that you own. Keep one on your computer, or move it to a drive and take it with you: plug it in and the agent is there, unplug it and the agent leaves with you.
 
 grai is a small chat program for Linux. It runs open models on your own computer, on the graphics card if there is one. What makes an agent *yours* (its instructions, its memory, your conversation) stays in plain text files on your computer or on a drive you own. You can change the model, the computer or the app, and carry on with the same agent.
