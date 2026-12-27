@@ -1255,3 +1255,62 @@ func TestOlderAndNewerHowTo(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultModelIsNoAccident(t *testing.T) {
+	a, _, id, _ := one(t, &model{}, "")
+	set := func(names ...string) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.cfg.Model, a.st.Model, a.gpus, a.models = "", map[string]string{}, []GPU{}, nil
+		for _, n := range names {
+			a.models = append(a.models, Model{Name: n, Source: "ollama"})
+		}
+	}
+	pick := func() string {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		m, _ := a.chooseModel(nil)
+		return m
+	}
+	// The first in the alphabet isn't the default if a suggested one is here.
+	set("ollama:deepcoder:14b", "ollama:gemma4:12b", "ollama:llama3:8b")
+	if m := pick(); m != "ollama:gemma4:12b" {
+		t.Error(m)
+	}
+	// A guess doesn't go into a new agent's preferences.
+	nid, err := a.create("", "vera", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.with(nid, func(_ AgentInfo, ag *geist.Agent) error {
+		if m := ag.Prefs().Models; len(m) > 0 {
+			t.Error("wrote down a guess:", m)
+		}
+		return nil
+	})
+	// What was chosen for other agents counts more than a suggestion.
+	a.mu.Lock()
+	a.st.Model["x/ada"] = "ollama:llama3:8b"
+	a.mu.Unlock()
+	if m := pick(); m != "ollama:llama3:8b" {
+		t.Error(m)
+	}
+	// The first choice becomes the default, and a later one doesn't change it.
+	set("ollama:deepcoder:14b", "ollama:gemma4:12b", "ollama:llama3:8b")
+	a.setModel(id, "ollama:llama3:8b")
+	a.setModel(id, "ollama:deepcoder:14b")
+	if m := pick(); m != "ollama:llama3:8b" || a.cfg.Model != m {
+		t.Error(m, a.cfg.Model)
+	}
+	set("a", "b")
+	a.mu.Lock()
+	a.toolless["a"] = true
+	a.mu.Unlock()
+	if m := pick(); m != "b" {
+		t.Error("prefers a model without tools:", m)
+	}
+	set()
+	if m := pick(); m != "" {
+		t.Error(m)
+	}
+}

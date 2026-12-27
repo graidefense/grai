@@ -426,12 +426,50 @@ func (a *App) chooseModel(in *AgentInfo) (string, string) {
 	if m, ok := findModel(a.models, a.cfg.Model); ok {
 		return m.Name, note
 	}
-	for _, m := range a.models {
-		if !a.away(m) {
-			return m.Name, note
+	return a.guessModel(), note
+}
+
+// guessModel picks a model when the owner hasn't named a default: the one
+// chosen most often for agents here, then the best of our suggestions that is
+// installed and suits this computer, then any that can call tools.
+func (a *App) guessModel() string {
+	times := map[string]int{}
+	for _, name := range a.st.Model {
+		if m, ok := findModel(a.models, name); ok && !a.away(m) {
+			times[m.Name]++
 		}
 	}
-	return "", note
+	most := ""
+	for _, m := range a.models {
+		if times[m.Name] > times[most] {
+			most = m.Name
+		}
+	}
+	if most != "" {
+		return most
+	}
+	list := suggestions(a.gpus)
+	best := slices.IndexFunc(list, func(s Suggestion) bool { return s.Best })
+	order := slices.Clone(list[:best+1])
+	slices.Reverse(order)
+	for _, s := range append(order, list[best+1:]...) { // those that fit, the largest first, then the rest
+		if m, ok := findModel(a.models, s.Name); ok && !a.away(m) {
+			return m.Name
+		}
+	}
+	any := ""
+	for _, m := range a.models {
+		if a.away(m) {
+			continue
+		}
+		if !a.toolless[m.Name] {
+			return m.Name
+		}
+		if any == "" {
+			any = m.Name
+		}
+	}
+	return any
 }
 
 func (a *App) away(m Model) bool { return m.Source == "server" && remote(a.cfg.Server) }
@@ -1377,6 +1415,10 @@ func (a *App) setModel(id, name string) error {
 	if in != nil {
 		a.st.Model[in.key] = m.Name
 		a.st.save()
+		if _, ok := findModel(a.models, a.cfg.Model); !ok && !a.away(m) { // the first choice is the default too
+			a.cfg.Model = m.Name
+			err = a.cfg.save()
+		}
 	} else {
 		a.cfg.Model = m.Name
 		err = a.cfg.save()
@@ -1479,7 +1521,12 @@ func (a *App) create(driveID, name, instructions string) (string, error) {
 			a.drives[d.ID] = d
 		}
 	}
-	model, _ := a.chooseModel(nil)
+	// Only a default that you chose goes into the new agent's preferences. A
+	// guess doesn't, or it would travel with the agent.
+	model := ""
+	if m, ok := findModel(a.models, a.cfg.Model); ok {
+		model = m.Name
+	}
 	historyKB := a.cfg.HistoryKB
 	a.mu.Unlock()
 	if !ok {
