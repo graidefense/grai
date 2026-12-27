@@ -395,7 +395,7 @@ func chat(c Client) error {
 				}
 				return nil
 			}
-			if (word == "/allow" || word == "/deny") && strings.Contains(arg, " read ") || word == "/access" {
+			if (word == "/allow" || word == "/deny") && (strings.Contains(arg, " read ") || strings.HasSuffix(arg, " run")) || word == "/access" {
 				if err := manage(c, word[1:], strings.Fields(arg)); err != nil {
 					note(err.Error())
 				}

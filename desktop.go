@@ -191,7 +191,10 @@ func (a *App) greet(in []*AgentInfo) {
 		a.subMu.Lock()
 		watched := len(a.subs) > 0
 		a.subMu.Unlock()
-		if watched || a.cfg.Quiet {
+		a.mu.Lock()
+		quiet := a.cfg.Quiet
+		a.mu.Unlock()
+		if watched || quiet {
 			return
 		}
 		verb := " is here"
@@ -246,8 +249,10 @@ func addKey(list, path string) string {
 	return "[" + inner + "'" + path + "']"
 }
 
+const ourKey = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/grai/"
+
 func setHotkey(bin string) error {
-	const p = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/grai/"
+	const p = ourKey
 	out, err := exec.Command("gsettings", "get", keysPath, "custom-keybindings").Output()
 	if err != nil {
 		return err
@@ -283,17 +288,15 @@ func hotkeyHelp(bin string) string {
   Xfce         Settings, Keyboard, Application Shortcuts, Add: ` + bin + ` window`
 }
 
+func autostartFile() string {
+	return filepath.Join(filepath.Dir(configDir()), "autostart", "grai.desktop")
+}
+
 func setAutostart(bin string) error {
-	d := os.Getenv("XDG_CONFIG_HOME")
-	if d == "" {
-		home, _ := os.UserHomeDir()
-		d = filepath.Join(home, ".config")
-	}
-	d = filepath.Join(d, "autostart")
-	if err := mkdir(d); err != nil {
+	if err := mkdir(filepath.Dir(autostartFile())); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(d, "grai.desktop"), []byte(desktopFile("grai", `"`+bin+`" serve`)+"X-GNOME-Autostart-enabled=true\nNoDisplay=true\n"), 0o644)
+	return os.WriteFile(autostartFile(), []byte(desktopFile("grai", `"`+bin+`" serve`)+"X-GNOME-Autostart-enabled=true\nNoDisplay=true\n"), 0o644)
 }
 
 //go:embed icon.svg
@@ -347,6 +350,15 @@ func inPath(bin string) bool {
 		}
 	}
 	return false
+}
+
+// stable is the address of an installed grai, if there is one.
+func stable(bin string) string {
+	home, _ := os.UserHomeDir()
+	if to := filepath.Join(home, ".local/bin/grai"); !inPath(bin) && exists(to) {
+		return to
+	}
+	return bin
 }
 
 func install(bin string) (string, error) {

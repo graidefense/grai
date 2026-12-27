@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/machdyne/grai/geist"
+	"graidefense.com/grai/geist"
 )
 
 // root is put in front of /proc, /sys and /run, so tests can simulate drives.

@@ -51,6 +51,7 @@ type server struct {
 	host    string
 	mu      sync.Mutex
 	tickets map[string]time.Time
+	files   map[string][2]string // ticket: agent and file
 }
 
 // ticket lets the window sign in once. The address of a window can be seen by
@@ -88,6 +89,7 @@ func (s *server) handler() http.Handler {
 		}
 		reply(w, map[string]string{"token": s.token})
 	})
+	mux.HandleFunc("GET /file/{ticket}", s.download)
 	mux.Handle("/api/", s.auth(s.api()))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Only answer to our own address, so that no website can reach us
@@ -191,7 +193,15 @@ func (a *App) view() View {
 		var here []AgentInfo
 		for _, in := range a.agents {
 			if in.Drive == id {
-				here = append(here, *in)
+				c := *in
+				c.Files, c.Reads = workFiles(c.ID), []string{}
+				c.Runs, c.Everyone = a.mayRun(in), a.st.Access[in.key].Everyone
+				for _, x := range a.agents {
+					if a.mayRead(in, x) {
+						c.Reads = append(c.Reads, x.ID)
+					}
+				}
+				here = append(here, c)
 				if in.key == a.st.Last {
 					v.Last = in.ID
 				}
@@ -218,6 +228,7 @@ func (s *server) api() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.view()) })
 	mux.HandleFunc("GET /api/events", s.events)
+	mux.HandleFunc("POST /api/upload", s.upload)
 	post := func(path string, f func(Request) (any, error)) {
 		mux.HandleFunc("POST /api/"+path, func(w http.ResponseWriter, r *http.Request) {
 			var q Request
@@ -302,15 +313,19 @@ func (s *server) api() http.Handler {
 	post("restore", func(q Request) (any, error) { return a.restore(q.Name, q.ID, q.Drive, q.Yes) })
 	post("remove", func(q Request) (any, error) { return nil, a.remove(q.Agent, q.Yes) })
 	post("access", func(q Request) (any, error) { return a.accessView(), nil })
-	post("read-access", func(q Request) (any, error) { return a.setAccess(q.Agent, q.Text, q.Yes) })
-	post("thinking", func(q Request) (any, error) {
-		a.mu.Lock()
-		a.cfg.Thinking = q.Yes
-		err := a.cfg.save()
-		a.mu.Unlock()
-		a.emit(Event{Type: "state"})
-		return nil, err
+	post("file", func(q Request) (any, error) {
+		t := rand.Text()
+		s.mu.Lock()
+		s.files[t] = [2]string{q.Agent, q.Name}
+		s.mu.Unlock()
+		return "/file/" + t, nil
 	})
+	post("remove-file", func(q Request) (any, error) { return nil, a.removeFile(q.Agent, q.Name) })
+	post("run", func(q Request) (any, error) { return nil, a.setRun(q.Agent, q.Yes) })
+	post("read-access", func(q Request) (any, error) { return a.setAccess(q.Agent, q.Text, q.Yes) })
+	post("settings", func(q Request) (any, error) { return a.settings(), nil })
+	post("configure", func(q Request) (any, error) { return nil, a.configure(q.Name, q.Text) })
+	post("forget-agent", func(q Request) (any, error) { return nil, a.forgetAgent(q.Name) })
 	post("get", func(q Request) (any, error) {
 		return nil, a.job("model", "Downloading "+q.Name, func(p func(int64, int64)) (string, error) {
 			return getModel(context.Background(), q.Name, p)
@@ -398,7 +413,7 @@ func serve() error {
 			return err
 		}
 	}
-	s := &server{app: app, token: rand.Text() + rand.Text(), host: l.Addr().String(), tickets: map[string]time.Time{}}
+	s := &server{app: app, token: rand.Text() + rand.Text(), host: l.Addr().String(), tickets: map[string]time.Time{}, files: map[string][2]string{}}
 	app.win = window{url: func() string { return "http://" + s.host + "/#" + s.ticket() }}
 	app.win.setEnv(desktopEnv())
 	os.Remove(runtimeFile())
@@ -406,6 +421,8 @@ func serve() error {
 		return err
 	}
 	defer os.Remove(runtimeFile())
+	wipe(filesDir()) // left over if grai was stopped the hard way
+	defer wipe(filesDir())
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer cancel()
 	refreshIcon()

@@ -36,7 +36,7 @@ button:disabled { opacity: .5; cursor: default; }
 
 /* The agents: one row each, filled when it is the one you talk to. */
 #hub { grid-area: talk; display: none; z-index: 1; padding: 12px; overflow: auto; background: var(--steel); }
-.pick #hub { display: block; }
+.pick #hub { display: flex; flex-direction: column; }
 .pick #talk > :not(#head) { visibility: hidden; }
 #cards { display: grid; gap: 7px; }
 .row1 {
@@ -64,6 +64,8 @@ button:disabled { opacity: .5; cursor: default; }
 .row1[aria-current=true] .blocks i.full { background: var(--on-blue); }
 #hubline { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; font-size: 14px; color: var(--soft); }
 #cards:not(:empty) + #hubline { margin-top: 12px; }
+#hubline { margin-bottom: 14px; }
+#prefs { margin-top: auto; }
 #pick { background: none; border: 0; padding: 0; font: inherit; color: inherit; letter-spacing: inherit; text-align: left; }
 #pick::after { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 0 4px 10px; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .pick #pick::after { transform: rotate(-135deg); margin-bottom: 0; }
@@ -105,6 +107,16 @@ progress { width: 100%; height: 8px; accent-color: var(--blue); }
 #wait { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 9px 14px 0; border-top: 1px solid var(--edge); font-size: 14px; }
 #wait span { flex: 1 1 12rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
 #wait + form#say { border-top: 0; }
+#files { display: flex; flex-wrap: wrap; gap: 6px; padding: 9px 12px 0; border-top: 1px solid var(--edge); font-size: 14px; max-height: 7.4em; overflow-y: auto; }
+#files + form#say, #files:not([hidden]) ~ #wait { border-top: 0; }
+.file { display: flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 3px 4px 3px 10px; background: var(--steel); }
+.file > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); text-align: left; }
+.file small { flex: none; color: var(--soft); }
+.file .x { flex: none; background: none; border: 0; width: 26px; padding: 0; line-height: 1.3; color: var(--soft); }
+.file .x:hover { color: var(--ink); }
+#drop { display: none; }
+.drop #drop { grid-area: talk; z-index: 2; display: grid; place-content: center; gap: 2px; text-align: center; pointer-events: none; margin: 10px; padding: 20px; border: 2px dashed var(--blue); background: color-mix(in srgb, var(--plate), transparent 8%); }
+#drop b { font-size: 21px; }
 form#say { display: flex; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--edge); align-items: flex-end; }
 #text { flex: 1; min-width: 0; resize: none; max-height: 38vh; padding: 8px 10px; background: transparent; border: 1px solid var(--soft); border-radius: 3px; line-height: 1.4; }
 
@@ -120,12 +132,48 @@ dialog .row.end { justify-content: flex-end; }
 dialog textarea, dialog input, dialog select { width: 100%; padding: 8px 10px; background: var(--steel); border: 1px solid var(--edge); border-radius: 3px; margin-bottom: 12px; }
 dialog label { display: block; font-weight: 600; }
 dialog .err { color: var(--straw); font-weight: 600; }
+/* The settings for all of grai: panes beside their names */
+dialog.panes { width: min(52rem, calc(100vw - 24px)); height: min(40rem, calc(100vh - 24px)); padding: 0; overflow: hidden; }
+dialog.panes[open] { display: grid; grid-template: "nav pane" minmax(0, 1fr) / 10.5rem minmax(0, 1fr); }
+dialog nav { grid-area: nav; display: flex; flex-direction: column; gap: 3px; padding: 14px 10px; background: var(--steel); }
+dialog nav button { background: none; border: 0; padding: 7px 10px; text-align: left; }
+dialog nav button:hover { background: color-mix(in srgb, var(--plate), var(--blue) 27%); }
+dialog nav button[aria-current=true] { background: var(--blue); color: var(--on-blue); font-weight: 600; }
+dialog nav .act { margin-top: auto; padding: 7px 14px; background: none; border: 1px solid var(--edge); color: var(--ink); text-align: center; font-weight: 400; }
+.pane { grid-area: pane; overflow-y: auto; padding: 16px 20px 20px; }
+.pane > h2 { margin-bottom: 10px; }
+.pane section:first-of-type { border-top: 0; padding-top: 0; }
+.opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 18px; align-items: center; margin: 0 0 10px; font-weight: 400; }
+.opt small, .hint { font-size: 14px; line-height: 1.4; color: var(--soft); }
+.opt small { grid-column: 1; }
+.opt > :last-child { grid-area: 1 / 2 / span 2; }
+.opt > :is(input:not([type=checkbox]), select) { width: 13rem; margin: 0; }
+.opt > input[type=number] { width: 7rem; }
+dialog input[type=checkbox] { width: auto; margin: 0; accent-color: var(--blue); }
+dialog input.sw { appearance: none; flex: none; width: 38px; height: 21px; padding: 0; border: 1px solid var(--soft); border-radius: 3px; background: var(--plate); position: relative; cursor: pointer; }
+dialog input.sw::before { content: ""; position: absolute; top: 3px; left: 3px; width: 13px; height: 13px; border-radius: 1px; background: var(--soft); transition: transform .12s; }
+dialog input.sw:checked { background: var(--blue); border-color: var(--blue); }
+dialog input.sw:checked::before { background: var(--on-blue); transform: translateX(17px); }
+dialog input.sw:disabled { opacity: .45; cursor: default; }
+.ticks { display: flex; flex-wrap: wrap; gap: 5px 18px; margin: 3px 0 4px; }
+.ticks label { display: flex; gap: 7px; align-items: center; font-weight: 400; }
+.pane .warn { background: var(--straw-bg); color: var(--ink); border-left: 4px solid var(--straw); padding: 8px 12px; margin-bottom: 12px; }
+.pane h3 small { font-weight: 400; color: var(--soft); margin-left: 8px; }
+.pane .row input, .pane .row select { margin: 0; flex: 1 1 14rem; width: auto; min-width: 0; }
 dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 16px; margin: 0 0 14px; }
 dialog dt { color: var(--soft); } dialog dd { margin: 0; overflow-wrap: anywhere; }
 
+@media (max-width: 620px) {
+  dialog.panes[open] { grid-template: "nav" auto "pane" minmax(0, 1fr) / minmax(0, 1fr); }
+  dialog nav { flex-flow: row wrap; gap: 2px; padding: 8px; }
+  dialog nav button, dialog nav .act { padding: 6px 8px; font-size: 15px; }
+  dialog nav .act { margin: 0 0 0 auto; }
+  .opt:has(input:not([type=checkbox]), select) { grid-template-columns: minmax(0, 1fr); }
+  .opt:has(input:not([type=checkbox]), select) > :last-child { grid-area: auto; margin-top: 4px; }
+}
 @media (min-width: 700px) {
   body { grid-template: "hub talk" minmax(0, 1fr) / 300px minmax(0, 1fr); }
-  #hub { grid-area: hub; display: block; border-right: 1px solid var(--edge); }
+  #hub { grid-area: hub; display: flex; flex-direction: column; border-right: 1px solid var(--edge); }
   .pick #talk > :not(#head) { visibility: visible; }
   #hubline .back { display: none; }
   #pick { pointer-events: none; }
@@ -134,13 +182,15 @@ dialog dt { color: var(--soft); } dialog dd { margin: 0; overflow-wrap: anywhere
 </style>
 </head>
 <body>
-<aside id="hub" aria-label="Drives"><div id="cards"></div><div id="hubline"></div></aside>
+<aside id="hub" aria-label="Drives"><div id="cards"></div><div id="hubline"></div><button type="button" class="quiet" id="prefs" title="Ctrl+,">grai settings</button></aside>
 <main id="talk">
   <header id="head"><h1><button type="button" id="pick" title="Choose an agent"></button></h1><div id="tools"></div></header>
   <div id="log" role="log" aria-live="polite"></div>
+  <div id="files" aria-label="Files" hidden></div>
   <div id="wait" hidden></div>
-  <form id="say"><textarea id="text" rows="1" aria-label="Message"></textarea><button type="button" class="quiet" id="halt" title="Stop the answer (Esc)" hidden>Stop</button><button class="act" id="go">Send</button></form>
+  <form id="say"><textarea id="text" rows="1" aria-label="Message"></textarea><button type="button" class="quiet" id="add" title="Add files. You can also drop them anywhere in this window.">Add files</button><input type="file" id="chosen" multiple hidden><button type="button" class="quiet" id="halt" title="Stop the answer (Esc)" hidden>Stop</button><button class="act" id="go">Send</button></form>
 </main>
+<div id="drop"><b></b><span></span></div>
 <dialog id="sheet"></dialog>
 <script>
 "use strict";
@@ -165,7 +215,7 @@ const attempt = f => async (...a) => { try { return await f(...a); } catch (e) {
 const agent = id => S.agents.find(a => a.id === id);
 const drive = id => S.drives.find(d => d.id === id);
 const waits = a => a.status === "new" || a.status === "changed";
-const size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1048576 ? Math.round(n / 1048576) + " MB" : Math.ceil(n / 1024) + " KB";
+const size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1048576 ? Math.round(n / 1048576) + " MB" : n >= 1024 || !n ? Math.ceil(n / 1024) + " KB" : n + " bytes";
 
 /* The agents */
 function meter(d) {
@@ -228,33 +278,242 @@ function drawHead() {
   const ok = a && a.status === "allowed";
   t.replaceChildren(...[
     ok && btn("Memory", attempt(() => edit("memory", "What " + a.title + " remembers", "One fact on each line works well. You can change anything.")), "link"),
-    btn("Settings", settings, "link"),
+    a && btn("Settings", settings, "link"),
   ].filter(Boolean));
 }
 
-/* Settings: what is needed now and then, for this agent and for grai */
+/* The settings of one agent */
+const allowed = a => a && a.status === "allowed";
+const places = () => S.drives.filter(d => !d.blank && !d.readonly);
+
 function settings() {
-  const a = agent(cur), ok = a && a.status === "allowed", d = a && drive(a.drive), now = a ? a.model : S.default;
+  const a = agent(cur), ok = allowed(a);
+  if (!a) return prefs("general");
+  const d = drive(a.drive);
   sheet(s => {
     const part = (title, ...kids) => s.append(el("section", {}, el("h3", { textContent: title }), ...kids));
-    s.append(el("h2", { textContent: a ? "Settings for " + a.title : "Settings" }));
+    const go = f => async () => { try { await f(); } catch (e) { failed(s, e); } };
+    const again = async () => { S = await api("state"); if (s.open) settings(); };
+    s.append(el("h2", { textContent: "Settings for " + a.title }));
     if (S.models.length) {
-      const m = el("select", { onchange: async () => {
-        try { await api("model", { agent: cur || "", name: m.value }); note("Now using " + m.value + ". The conversation goes on."); S = await api("state"); settings(); } catch (e) { failed(s, e); }
-      } }, ...S.models.map(x => el("option", { value: x.name, textContent: x.name, selected: x.name === now })));
+      const m = el("select", { onchange: go(async () => { await api("model", { agent: cur, name: m.value }); note("Now using " + m.value + ". The conversation goes on."); await again(); }) },
+        ...S.models.map(x => el("option", { value: x.name, textContent: x.name, selected: x.name === a.model })));
       m.setAttribute("aria-label", "Model");
-      part("Model", m, a && a.model_note && el("p", { textContent: a.model_note }), el("div", { className: "row" },
-        ok && now && (a.prefers || [])[0] !== now && btn("Save as " + a.title + "'s preference", async () => { try { await api("prefer", { agent: cur }); S = await api("state"); settings(); } catch (e) { failed(s, e); } }),
-        btn("Get more models", models)));
-    } else part("Model", el("div", { className: "row" }, btn("Get a model", models)));
-    if (ok) part("Instructions", el("p", { className: "clip", textContent: a.instructions }), btn("Change instructions", async () => {
-      try { await edit("instructions", "Who " + a.title + " is", "Keep it short, because small models read little at once."); } catch (e) { failed(s, e); }
-    }));
-    if (d) part("Lives on", el("p", { textContent: d.label + (d.fram ? ", " + d.kind + " with F-RAM" : "") + (d.dev ? ", " + size(d.free) + " free of " + size(d.size) : "") }), btn("About this " + (d.dev ? "drive" : "folder"), () => about(d)));
-    if (ok) part("Conversation", btn("Empty the conversation", async () => { try { await api("clear", { agent: cur }); s.close(); } catch (e) { failed(s, e); } }));
+      part("Model", m, a.model_note && el("p", { textContent: a.model_note }), el("div", { className: "row" },
+        ok && a.model && (a.prefers || [])[0] !== a.model && btn("Save as " + a.title + "'s preference", go(async () => { await api("prefer", { agent: cur }); await again(); })),
+        btn("Get more models", () => prefs("models"))));
+    }
+    if (ok) part("Instructions", el("p", { className: "clip", textContent: a.instructions }), btn("Change instructions",
+      go(() => edit("instructions", "Who " + a.title + " is", "Keep it short, because small models read little at once."))));
+    part("Permissions", el("p", { textContent: ok ? may(a) : a.title + " isn't allowed on this computer." }), btn("Change permissions", () => prefs("security")));
+    const to = places().filter(p => p.id !== a.drive);
+    const where = el("select", {}, ...to.map(p => el("option", { value: p.id, textContent: p.label })));
+    where.setAttribute("aria-label", "Another place");
+    const send = (how, done) => go(async () => {
+      const label = where.selectedOptions[0].textContent, id = await api(how, { agent: a.id, drive: where.value });
+      if (how === "move") { cur = id; shown = null; }
+      s.close(); await refresh(); note(a.title + done + label + ".", "kept");
+    });
+    part("Home", el("p", { textContent: "Lives on: " + d.label + (d.fram ? ", " + d.kind + " with F-RAM" : "") + (d.dev ? ", " + size(d.free) + " free of " + size(d.size) : "") }),
+      ok && to.length > 0 && where, el("div", { className: "row" },
+        ok && to.length > 0 && btn("Move there", send("move", " now lives on ")), ok && to.length > 0 && btn("Copy there", send("copy", " was copied to ")),
+        btn("About this " + (d.dev ? "drive" : "folder"), () => about(d))),
+      ok && !to.length && el("p", { className: "hint", style: "margin-top:8px", textContent: "Plug in a drive to move or copy " + a.title + " to it." }));
+    if (ok) part("Backups", el("div", { className: "row" }, btn("Back up now", go(async () => { const b = await api("backup", { agent: a.id }); prefs("backups", "Saved " + b.name + " on " + place(b.place) + "."); })), btn("Show backups", () => prefs("backups"))));
+    if (ok) part("Start over", el("div", { className: "row" }, btn("Empty the conversation", go(async () => { await api("clear", { agent: cur }); s.close(); })), btn("Delete " + a.title, () => goodbye(a))));
     s.append(el("div", { className: "row end" }, btn("Done", () => s.close(), "act")));
   });
 }
+const place = label => label === "This computer" ? "this computer" : label;
+
+function may(a) {
+  const reads = a.everyone ? "every agent's memory" + (S.agents.some(x => x !== a && allowed(x) && !a.reads.includes(x.id)) ? ", with exceptions" : "")
+    : a.reads.length ? a.reads.map(id => agent(id).title + "'s").join(" and ") + " memory" : "only its own memory";
+  return "It may read " + reads + ". It may " + (a.runs ? "" : "not ") + "run commands.";
+}
+
+const goodbye = a => sheet(s => {
+  const keep = el("input", { type: "checkbox", checked: true });
+  s.append(el("h2", { textContent: "Delete " + a.title + "?" }), el("p", { textContent: "Its instructions, memory and conversation will be deleted from " + place(drive(a.drive).label) + "." }),
+    el("div", { className: "ticks", style: "margin-bottom:14px" }, el("label", {}, keep, "Keep a backup on this computer")),
+    el("div", { className: "row" }, btn("Delete " + a.title, async () => {
+      try { await api("remove", { agent: a.id, yes: keep.checked }); s.close(); left = a.title; cur = null; shown = null; await refresh(); } catch (e) { failed(s, e); }
+    }, "act"), btn("Cancel", settings)));
+});
+
+/* The settings of grai itself. Every change counts at once. */
+const tabs = { general: "General", models: "Models", security: "Security", backups: "Backups" };
+async function prefs(tab, said) {
+  let v, saved;
+  try { [S, v, saved] = await Promise.all([api("state"), api("settings", {}), tab === "backups" ? api("backups", {}) : null]); } catch (e) { return note(e.message, "bad"); }
+  const s = $("sheet"), old = s.querySelector(".pane"), focus = document.activeElement, stay = old && old.dataset.tab === tab;
+  const label = e => e && (e.getAttribute("aria-label") || e.textContent), was = stay && label(focus), top = stay ? old.scrollTop : 0;
+  const pane = el("div", { className: "pane" }, el("h2", { textContent: tabs[tab] }));
+  pane.dataset.tab = tab;
+  const say = (text, bad) => { pane.querySelector(".said")?.remove(); pane.firstChild.after(el("p", { className: "said" + (bad ? " err" : ""), textContent: text })); pane.scrollTop = 0; };
+  const go = (f, done) => async () => { try { await f(); await prefs(tab, done); } catch (e) { await prefs(tab); s.querySelector(".pane").say(e.message, true); } };
+  pane.say = say;
+  const set = (name, get, done) => go(() => api("configure", { name, text: String(get()) }), done);
+  const opt = (title, help, control) => { control.setAttribute("aria-label", title); return el("label", { className: "opt" }, el("span", { textContent: title }), help && el("small", { textContent: help }), control); };
+  const sw = (checked, f) => { const c = el("input", { type: "checkbox", className: "sw", checked }); c.onchange = f(c); return c; };
+  const field = (name, value, props = {}) => { const i = el("input", { value, ...props }); i.onchange = set(name, () => i.value); return i; };
+  const part = (title, ...kids) => pane.append(el("section", {}, title && el("h3", {}, ...[title].flat()), ...kids));
+  ({
+    general() {
+      part("", opt("Your name", "How you appear in conversations.", field("name", v.name, { maxLength: 40 })),
+        opt("Open this window when a drive is plugged in", "", sw(v.window, c => set("window", () => c.checked))),
+        opt("Start when you log in", "So that grai notices your drives.", sw(v.start, c => set("start", () => c.checked))),
+        v.hotkey ? opt("Super+G opens and closes this window", "", sw(v.hotkey === "on", c => set("hotkey", () => c.checked)))
+          : el("details", {}, el("summary", { textContent: "Open this window with a key" }), el("pre", { textContent: v.hotkey_help, style: "white-space:pre-wrap;font-size:13px" })));
+      part("Conversations", opt("Length kept for new agents, in KB", "Older messages make room for new ones. Each agent carries its own limit in history.txt, so agents you already have keep theirs.", field("history_kb", v.history_kb, { type: "number", min: 1, max: 1024 })));
+      const f = el("input", { placeholder: "/home/you/agents" });
+      f.setAttribute("aria-label", "Folder");
+      part("Folders", el("p", { textContent: "grai can treat a folder like a drive." }),
+        ...v.folders.map(x => el("div", { className: "opt" }, el("span", { textContent: x }), btn("Forget it", go(() => api("configure", { name: "forget_folder", text: x }))))),
+        el("div", { className: "row" }, f, btn("Add the folder", go(() => api("folder", { text: f.value.trim() })))));
+      part("About", el("p", { textContent: "grai " + S.version + ". These settings are also in " + v.file + "." }),
+        btn("F-RAM drives for agents", go(() => api("link", { name: "kaltstahl" })), "link"));
+    },
+    models() {
+      part("", el("p", { textContent: S.on_cpu ? "The graphics card couldn't be used, so the model runs on the processor." : S.gpus.length ? "Running on " + S.gpus.map(g => g.name).join(" and ") + "." : "Running on the processor. No graphics card was found." }),
+        S.models.length > 0 && (() => {
+          const m = el("select", {}, ...S.models.map(x => el("option", { value: x.name, textContent: x.name, selected: x.name === S.default })));
+          m.onchange = go(() => api("model", { agent: "", name: m.value }));
+          return opt("Model for agents without a preference", "An agent's own choice is in its settings.", m);
+        })(),
+        opt("Let models think before they answer", "Slower, sometimes better.", sw(S.thinking, c => set("thinking", () => c.checked))),
+        opt("Tokens a model reads at once", "More needs more graphics memory. The usual is 16384.", field("context", v.context, { type: "number", min: 2048, step: 1024 })));
+      const f = el("input", { placeholder: "hf:owner/repo or ollama:name" });
+      f.setAttribute("aria-label", "Model source and name");
+      const get = name => async () => { try { await api("get", { name }); s.close(); } catch (e) { say(e.message, true); } };
+      part("Get a model", ...S.suggest.map(x => el("div", { className: "offer" }, el("strong", { textContent: x.name + ", " + x.gb + " GB" }),
+          el("small", { textContent: x.about + (x.best ? ". Suits this computer." : "") }), btn("Download", get(x.name)))),
+        el("p", { className: "hint", textContent: "Or any other. Agents need a model that can call tools, or they can't remember." }), el("div", { className: "row" }, f, btn("Download it", () => get(f.value.trim())())));
+      const kind = el("select", {}, ...[["vulkan", "Vulkan: AMD, Intel and NVIDIA"], ["cuda", "CUDA: NVIDIA"], ["rocm", "ROCm: AMD"], ["cpu", "Processor only"]].map(([value, textContent]) => el("option", { value, textContent })));
+      kind.setAttribute("aria-label", "Kind of engine");
+      part("Engine", el("p", { textContent: (S.engine ? "llama.cpp is installed. " : "llama.cpp isn't installed yet. ") + "Downloading again brings the newest version." }),
+        el("div", { className: "row" }, kind, btn(S.engine ? "Update" : "Download", async () => { try { await api("engine", { name: kind.value }); s.close(); } catch (e) { say(e.message, true); } })));
+      const server = field("server", v.server, { placeholder: "none" });
+      part("Another server", el("p", { textContent: "grai can also use models from any server that speaks the OpenAI protocol. What you write, and the agent's instructions and memory, are then sent there." }),
+        opt("Address", "", server),
+        v.server && opt("Key", v.has_key ? "A key is saved. It isn't shown again." : "If the server needs one.", field("server_key", "", { type: "password", placeholder: v.has_key ? "saved" : "none", autocomplete: "off" })),
+        v.has_key && btn("Forget the key", go(() => api("configure", { name: "server_key", text: "" }))));
+    },
+    security() {
+      if (v.leaks.length) pane.append(el("div", { className: "warn" }, ...v.leaks.map(textContent => el("div", { textContent }))));
+      const ok = S.agents.filter(allowed);
+      part("", el("p", { textContent: "An agent gets nothing here until you allow it. If its instructions are changed elsewhere, grai asks you again and its permissions start over." }),
+        el("p", { textContent: "Commands run in a sandbox. There is no network in it, and nothing of this computer but its programs, the files you gave the agent, and the memory it may read." }),
+        v.sandbox && el("div", { className: "warn", textContent: "Commands can't run here yet. " + v.sandbox }));
+      for (const a of S.agents) {
+        const d = drive(a.drive), yes = allowed(a), t = a.title;
+        const read = (id, name, on) => { const c = el("input", { type: "checkbox", checked: on }); c.setAttribute("aria-label", t + " reads " + name); c.onchange = go(() => api("read-access", { agent: a.id, text: id, yes: c.checked })); return el("label", {}, c, name); };
+        const twice = x => S.agents.some(y => y !== x && y.name === x.name);
+        const named = (o, l) => { o.lastChild.setAttribute("aria-label", t + ": " + l); return o; };
+        part([t, el("small", { textContent: d.label })],
+          named(opt("Allowed on this computer", "", sw(yes, c => go(() => api("allow", { agent: a.id, yes: c.checked })))), "allowed on this computer"),
+          !yes && a.instructions && el("details", {}, el("summary", { textContent: "Its instructions" }), el("p", { textContent: a.instructions, style: "white-space:pre-wrap" })),
+          yes && named(opt("Run commands", "", Object.assign(sw(a.runs, c => go(() => api("run", { agent: a.id, yes: c.checked }))), { disabled: !!v.sandbox && !a.runs })), "run commands"),
+          yes && a.task_status && named(opt("Run its scheduled tasks", a.tasks.map(x => x.when).join("; "), sw(a.task_status === "allowed", c => go(() => api("tasks", { agent: a.id, yes: c.checked })))), "scheduled tasks"),
+          yes && el("div", {}, el("span", { textContent: "Read the memory of" }), el("div", { className: "ticks" }, read("*", "every agent, now and later", a.everyone),
+            ...ok.filter(x => x !== a).map(x => read(x.id, x.title + (twice(x) ? " on " + drive(x.drive).label : ""), a.reads.includes(x.id))))));
+      }
+      if (!S.agents.length) part("", el("p", { textContent: "No agent is here." }));
+      if (v.absent.length) part("Not plugged in now", el("p", { textContent: "These agents are allowed when they come back." }),
+        ...v.absent.map(x => { const b = btn("Forget", go(() => api("forget-agent", { name: x.key }))); b.setAttribute("aria-label", "Forget " + x.name); return el("div", { className: "opt" }, el("span", { textContent: x.name + (x.runs ? ", may run commands" : "") }), b); }));
+    },
+    backups() {
+      const ok = S.agents.filter(allowed);
+      const to = el("select", {}, ...places().map(p => el("option", { value: p.id, textContent: p.label })));
+      to.setAttribute("aria-label", "Where backups go");
+      part("", el("p", { textContent: "A backup is a complete, dated copy of an agent. It stays in the agents folder of the place you choose." }),
+        ok.length > 0 && el("div", { className: "row" }, to, btn(ok.length > 1 ? "Back up all " + ok.length + " agents" : "Back up " + ok[0].title, go(async () => { for (const a of ok) await api("backup", { agent: a.id, drive: to.value }); }, "Saved."))));
+      if (!saved.length) part("", el("p", { textContent: "There are no backups yet." }));
+      else part("Saved", ...saved.map(b => { const x = btn("Restore", () => restore(b)); x.setAttribute("aria-label", "Restore " + b.name + " from " + b.when); return el("div", { className: "opt" }, el("span", { textContent: b.name }), el("small", { textContent: b.when + ", on " + place(b.place) }), x); }));
+    },
+  })[tab]();
+  sheet(() => s.append(el("nav", {}, ...Object.keys(tabs).map(k => { const b = btn(tabs[k], () => prefs(k), ""); b.setAttribute("aria-current", k === tab); return b; }), btn("Done", () => s.close(), "act")), pane));
+  s.classList.add("panes");
+  if (said) say(said);
+  pane.scrollTop = said ? 0 : top;
+  const next = was && [...pane.querySelectorAll("input, select, button")].find(e => label(e) === was);
+  (next || s.querySelector("nav [aria-current=true]")).focus({ preventScroll: true });
+}
+$("prefs").onclick = () => prefs("general");
+document.addEventListener("keydown", e => { if (e.key === "," && (e.ctrlKey || e.metaKey) && S && !$("sheet").open) { e.preventDefault(); prefs("general"); } });
+
+const restore = b => sheet(s => {
+  const to = el("select", {}, ...places().map(p => el("option", { value: p.id, textContent: p.label, selected: S.agents.some(a => a.drive === p.id && a.name === b.name) })));
+  const taken = () => S.agents.find(a => a.drive === to.value && a.name.toLowerCase() === b.name.toLowerCase());
+  const warn = el("p"), show = () => { const t = taken(); warn.textContent = t ? t.title + " is there now. It will be backed up on this computer, then replaced." : ""; };
+  to.onchange = show; show();
+  s.append(el("h2", { textContent: "Restore " + b.name }), el("p", { textContent: "The backup from " + b.when + " stays where it is." }), el("label", {}, "Restore to", to), warn,
+    el("div", { className: "row" }, btn("Restore", async () => {
+      try { await api("restore", { name: b.name, id: b.when, drive: to.value, yes: !!taken() }); await prefs("backups", b.name + " is back."); } catch (e) { failed(s, e); }
+    }, "act"), btn("Cancel", () => prefs("backups"))));
+});
+
+/* Files. They are copied to a temporary folder on this computer, never to a drive. */
+const loads = new Set();
+function drawFiles() {
+  const a = agent(cur), box = $("files");
+  const some = allowed(a) ? [...[...loads].filter(l => l.agent === a.id).map(l => l.chip), ...a.files.map(f => {
+    const x = el("button", { type: "button", className: "x", textContent: "×", title: "Remove " + f.name, onclick: attempt(() => api("remove-file", { agent: a.id, name: f.name })) });
+    x.setAttribute("aria-label", x.title);
+    const get = btn(f.name, attempt(async () => { const l = el("a", { href: await api("file", { agent: a.id, name: f.name }), download: f.name }); document.body.append(l); l.click(); l.remove(); }), "link");
+    get.title = "Save " + f.name;
+    return el("span", { className: "file" }, get, el("small", { textContent: size(f.size) }), x);
+  })] : [];
+  box.title = a ? "Temporary, on this computer. Removed when " + a.title + " leaves or the conversation is emptied." : "";
+  box.hidden = !some.length || $("say").hidden;
+  $("add").hidden = !allowed(a);
+  box.replaceChildren(...some);
+}
+function upload(file) {
+  const a = agent(cur), x = new XMLHttpRequest(), pc = el("small", { textContent: "0%" });
+  const stop = el("button", { type: "button", className: "x", textContent: "×", title: "Stop", onclick: () => x.abort() });
+  stop.setAttribute("aria-label", "Stop adding " + file.name);
+  const l = { agent: a.id, chip: el("span", { className: "file" }, el("span", { textContent: file.name }), pc, stop) };
+  loads.add(l); drawFiles();
+  return new Promise(done => {
+    x.upload.onprogress = e => { if (e.total) pc.textContent = Math.floor(e.loaded / e.total * 100) + "%"; };
+    x.onloadend = () => {
+      loads.delete(l); refresh();
+      if (x.status !== 200 && !x.aborted) { let m = "That didn't work. A folder has to be packed into one file first."; try { m = JSON.parse(x.responseText).error; } catch (e) {} note(file.name + ": " + m, "bad"); }
+      done();
+    };
+    x.onabort = () => { x.aborted = true; };
+    x.open("POST", "/api/upload");
+    x.setRequestHeader("Authorization", "Bearer " + token);
+    x.setRequestHeader("X-Agent", encodeURIComponent(a.id));
+    x.setRequestHeader("X-File", encodeURIComponent(file.name));
+    x.send(file);
+  });
+}
+async function take(files) {
+  if (!allowed(agent(cur))) return note("Choose an agent first. Files are for an agent to look into.", "bad");
+  await Promise.all([...files].map(upload));
+}
+$("add").onclick = () => $("chosen").click();
+$("chosen").onchange = () => { const f = [...$("chosen").files]; $("chosen").value = ""; take(f); };
+const carries = e => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+let over;
+for (const t of ["dragenter", "dragover"]) addEventListener(t, e => {
+  if (!carries(e)) return;
+  e.preventDefault();
+  const ok = S && allowed(agent(cur)) && !$("sheet").open;
+  e.dataTransfer.dropEffect = ok ? "copy" : "none";
+  if (!ok) return;
+  $("drop").firstChild.textContent = "Drop files for " + agent(cur).title;
+  $("drop").lastChild.textContent = "They stay on this computer, in a temporary folder.";
+  document.body.classList.add("drop");
+  clearTimeout(over); over = setTimeout(() => document.body.classList.remove("drop"), 400); // no event says that a drag left the window for good
+});
+addEventListener("drop", e => {
+  if (!carries(e)) return;
+  e.preventDefault(); clearTimeout(over); document.body.classList.remove("drop");
+  if (!$("sheet").open && S) take(e.dataTransfer.files);
+});
 
 function render(text) {
   const box = el("div", { className: "it" });
@@ -356,7 +615,7 @@ async function draw() {
   const ready = S.engine || S.models.some(m => m.source === "server" || m.source === "ollama" && S.ollama);
   $("say").hidden = !ok || !ready || !S.models.length;
   $("text").placeholder = a ? "Write to " + a.title : "Write something";
-  working();
+  working(); drawFiles();
   waiting((S.queued || {})[cur || ""]);
   const key = (cur || "") + (a ? a.status : "") + $("say").hidden;
   if (shown !== key) {
@@ -371,7 +630,7 @@ async function draw() {
     for (const m of ms) $("log").append(message(m.text, m.mine, m.time));
     last();
     if (a && a.model_note) note(a.model_note);
-    for (const w of a && a.wishes || []) note(a.title + " would like to read " + (w === "*" ? "everyone's" : w + "'s") + " memory. To agree, run: grai allow " + a.name + " read " + (w === "*" ? "'*'" : w));
+    for (const w of a && a.wishes || []) note(a.title + " would like to read " + (w === "*" ? "everyone's" : w + "'s") + " memory.").append(btn("Open security settings", () => prefs("security"), "link"));
     if (S.remote && S.models.find(m => m.name === (a ? a.model : S.default) && m.source === "server")) note("This model runs on " + S.remote + ". What you write" + (a ? ", and " + a.title + "'s instructions and memory, are" : " is") + " sent there.", "bad");
     $("log").scrollTop = $("log").scrollHeight;
   }
@@ -398,6 +657,11 @@ function asks(a) {
     el("h2", { textContent: "Let " + a.title + " run tasks on a schedule here?" }),
     ...a.tasks.flatMap(t => [el("p", { textContent: t.when[0].toUpperCase() + t.when.slice(1) + ":" }), el("blockquote", { textContent: t.text })]),
     el("div", { className: "row" }, btn("Allow tasks", attempt(() => api("tasks", { agent: a.id, yes: true })), "act"), btn("Don't run them here", attempt(() => api("tasks", { agent: a.id, yes: false }))))));
+  if (allowed(a) && a.files.length && !a.runs) put(el("div", { className: "ask now" },
+    el("h2", { textContent: "Let " + a.title + " look into files?" }),
+    el("p", { textContent: a.title + " does that with commands. They run in a sandbox, without network, and reach nothing on this computer but these files, its programs and the memory " + a.title + " may read. You can take this back in the security settings." }),
+    el("div", { className: "row" }, btn("Allow commands", attempt(() => api("run", { agent: a.id, yes: true })), "act"),
+      btn(a.files.length > 1 ? "Remove the files" : "Remove the file", attempt(async () => { for (const f of a.files) await api("remove-file", { agent: a.id, name: f.name }); })))));
   for (const p of S.pending || []) put(el("div", { className: "ask now" },
     el("h2", { textContent: p.from + " wants to leave a message for " + p.to }), el("blockquote", { textContent: p.text }),
     el("div", { className: "row" }, ...p.choices.map(c => btn("Deliver" + (p.choices.length > 1 && agent(c) ? " to " + drive(agent(c).drive).label : " it"), attempt(() => api("send", { id: p.id, agent: c })), "act")),
@@ -434,7 +698,7 @@ function progress(j) {
 /* Sheets */
 function sheet(fill) {
   const s = $("sheet");
-  s.replaceChildren(); fill(s);
+  s.replaceChildren(); s.className = ""; fill(s);
   if (!s.open) s.showModal();
 }
 const failed = (s, e) => { (s.querySelector(".err") || s.insertBefore(el("p", { className: "err" }), s.lastChild)).textContent = e.message; };
@@ -458,22 +722,9 @@ function about(d) {
     if (d.fram) s.append(el("p", {}, "F-RAM keeps data without power and isn't worn down by an agent that rewrites its memory after every exchange. " +
       (d.kind === "Kaltstahl" ? "This drive's memory is rated for a trillion write cycles, and to hold its data for over 200 years at 35 °C. " : ""), link("How F-RAM works", "fram")));
     else if (d.dev) s.append(el("p", {}, "Any drive works. An agent's memory is small, rewritten after every exchange and meant to last, which is what F-RAM drives are made for. ", link("About F-RAM drives", "kaltstahl")));
-    else s.append(el("p", { textContent: "This agent lives in a folder on this computer. To take it with you, plug in a drive and run: grai move " + (S.agents.find(a => a.drive === d.id && a.id === cur) || { name: "NAME" }).name + " DRIVE" }));
+    else s.append(el("p", { textContent: "This agent lives in a folder on this computer. To take it with you, plug in a drive and move it there in its settings." }));
     s.append(el("p", { textContent: d.dev ? "Everything is saved as you go. When no answer is being written, you can pull the drive out." : "" }),
       el("div", { className: "row" }, btn("Back to settings", settings), btn("Done", () => s.close(), "act")));
-  });
-}
-
-function models() {
-  sheet(s => {
-    const f = el("input", { placeholder: "hf:owner/repo or ollama:name" });
-    f.setAttribute("aria-label", "Model source and name");
-    const think = el("input", { type: "checkbox", checked: S.thinking, style: "width:auto;margin:0 8px 0 0", onchange: () => api("thinking", { yes: think.checked }) });
-    s.append(el("h2", { textContent: "Models" }),
-      el("p", { textContent: S.on_cpu ? "The graphics card couldn't be used, so the model runs on the processor." : S.gpus && S.gpus.length ? "Running on " + S.gpus.map(g => g.name).join(" and ") + "." : "Running on the processor. No graphics card was found." }),
-      el("label", { style: "font-weight:400;margin-bottom:12px" }, think, "Let models think before they answer. Slower, sometimes better."),
-      ...offers(), el("div", { className: "offer", style: "display:block" }, el("label", {}, "Any other model. Agents need one that can call tools, or they can't remember.", f)),
-      el("div", { className: "row" }, btn("Download it", async () => { try { await api("get", { name: f.value.trim() }); s.close(); } catch (e) { failed(s, e); } }), btn("Close", () => s.close())));
   });
 }
 

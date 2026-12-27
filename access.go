@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/machdyne/grai/geist"
+	"graidefense.com/grai/geist"
 )
 
 // Rule says whose memory an agent may read. The default is nobody's. Reading
@@ -17,6 +17,7 @@ type Rule struct {
 	Everyone bool     `json:"everyone,omitempty"`
 	Allow    []string `json:"allow,omitempty"` // agent keys
 	Deny     []string `json:"deny,omitempty"`  // exceptions to everyone
+	Run      bool     `json:"run,omitempty"`   // may run commands in the sandbox
 }
 
 // everyone stands for all agents. A star can't be an agent's name, but any
@@ -28,6 +29,15 @@ func (r Rule) covers(key string) bool {
 		return !slices.Contains(r.Deny, key)
 	}
 	return slices.Contains(r.Allow, key)
+}
+
+// setRule stores a rule, or nothing if it allows nothing.
+func (a *App) setRule(key string, r Rule) {
+	if r.Everyone || r.Run || len(r.Allow) > 0 {
+		a.st.Access[key] = r
+	} else {
+		delete(a.st.Access, key)
+	}
 }
 
 // mayRead is the one place that decides. Both agents must be allowed on this
@@ -131,12 +141,7 @@ func (a *App) readOther(id, who, file string) string {
 	if err != nil {
 		return no
 	}
-	a.mu.Lock()
-	if a.ollamaSeen != nil {
-		a.ollamaSeen[target.ID] = true
-	}
-	a.mu.Unlock()
-	a.engine.Saw(target.ID) // so that unplugging it clears the engine too
+	a.saw(target.ID) // so that unplugging it clears the engine too
 	a.emit(Event{Type: "action", Agent: id, Text: "Read " + title + "'s " + file})
 	return text
 }
@@ -180,7 +185,7 @@ func (a *App) setAccess(readerID, target string, yes bool) ([]string, error) {
 	r.Allow, r.Deny = slices.Clone(r.Allow), slices.Clone(r.Deny)
 	same := func(k string) func(string) bool { return func(x string) bool { return x == k } }
 	if target == everyone {
-		r = Rule{Everyone: yes}
+		r = Rule{Everyone: yes, Run: r.Run}
 	} else {
 		var key string
 		if t := a.agents[target]; t != nil {
@@ -209,11 +214,7 @@ func (a *App) setAccess(readerID, target string, yes bool) ([]string, error) {
 			r.Deny = append(r.Deny, key)
 		}
 	}
-	if r.Everyone || len(r.Allow) > 0 {
-		a.st.Access[in.key] = r
-	} else {
-		delete(a.st.Access, in.key)
-	}
+	a.setRule(in.key, r)
 	a.st.save()
 	a.decide(in)
 	var fresh []string
@@ -258,6 +259,7 @@ type AccessView struct {
 type AccessRow struct {
 	Agent string   `json:"agent"`
 	Reads []string `json:"reads"`
+	Runs  bool     `json:"runs"`
 	Asks  []string `json:"asks"`
 }
 
@@ -279,7 +281,7 @@ func (a *App) accessView() AccessView {
 		if x.Status != "allowed" {
 			continue
 		}
-		row := AccessRow{Agent: a.handle(x), Asks: x.Wishes}
+		row := AccessRow{Agent: a.handle(x), Asks: x.Wishes, Runs: a.st.Access[x.key].Run}
 		r := a.st.Access[x.key]
 		if r.Everyone {
 			s := everyone

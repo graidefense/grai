@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -119,4 +121,39 @@ func connect() (Client, error) {
 		}
 	}
 	return c, errors.New("grai's background process didn't start. Run this to see why: grai serve")
+}
+
+// give copies a file to an agent.
+func (c Client) give(id, file string) error {
+	f, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !st.Mode().IsRegular() {
+		return errors.New("only single files can be given. Pack a folder first, for example with tar")
+	}
+	req, err := http.NewRequest("POST", c.URL+"/api/upload", f)
+	if err != nil {
+		return err
+	}
+	req.ContentLength = st.Size()
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	req.Header.Set("X-Agent", url.PathEscape(id))
+	req.Header.Set("X-File", url.PathEscape(filepath.Base(file)))
+	res, err := (&http.Client{Transport: &http.Transport{}}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		var e struct{ Error string }
+		json.NewDecoder(res.Body).Decode(&e)
+		return errors.New(e.Error)
+	}
+	return nil
 }

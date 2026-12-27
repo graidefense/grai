@@ -3,12 +3,13 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/machdyne/grai/geist"
+	"graidefense.com/grai/geist"
 )
 
 // Managing agents is copying folders. An agent has one home, on the computer
@@ -84,6 +85,8 @@ func (a *App) copyAgent(id, drive, name string, move bool) (string, error) {
 		if !move {
 			return nil
 		}
+		wipe(workDir(newID))
+		os.Rename(workDir(id), workDir(newID))
 		a.emit(Event{Type: "moved", Agent: id, Text: newID}) // open conversations follow
 		err = a.with(id, func(_ AgentInfo, ag *geist.Agent) error { return ag.Delete() })
 		if err != nil {
@@ -162,11 +165,7 @@ func (a *App) unname(key string) {
 	for k, r := range a.st.Access {
 		r.Allow = slices.DeleteFunc(slices.Clone(r.Allow), is)
 		r.Deny = slices.DeleteFunc(slices.Clone(r.Deny), is)
-		if !r.Everyone && len(r.Allow) == 0 {
-			delete(a.st.Access, k)
-		} else {
-			a.st.Access[k] = r
-		}
+		a.setRule(k, r)
 	}
 }
 

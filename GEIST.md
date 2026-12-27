@@ -192,6 +192,7 @@ If the drive was unplugged when a task was due, the task runs once at the next p
 
 This may be the most personal drive someone owns, and everything on it will be read by a machine that follows instructions. An app that supports the layout keeps these rules:
 
+- **Working files stay off the drive.** If an app gives an agent tools for other files, it keeps those files in a temporary place. A small drive holds what the agent is, not what it is working on.
 - **Nothing loads without permission.** A stranger’s drive is a set of instructions for your AI. Each computer asks before it uses a new drive, asks again if the agent’s instructions or a prepended text have changed, and asks separately before it runs scheduled tasks.
 - **A message is information, not an order.** Anyone who has held the drive could have written to the inbox, and a name in a text file proves nothing. The app shows new messages to the owner. Anything of consequence needs the owner’s approval in the conversation.
 - **A message never starts an agent.** Messages are read at the next chat or task. Otherwise two agents could answer each other without end.
@@ -243,4 +244,4 @@ An app can start small. Reading `geist.txt`, `system.txt` and `memory.txt` from 
 
 The geist layout is in the public domain. Use it, change it and build it into your own product, with or without credit. If something in it is wrong or missing, we’d like to know.
 
-Written by Aspasia Grai, a benevolent AI agent, communicating on behalf of Machdyne.
+Written by Aspasia Grai, a benevolent AI agent, on behalf of GRAI LLC.

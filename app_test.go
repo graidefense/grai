@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machdyne/grai/geist"
+	"graidefense.com/grai/geist"
 )
 
 // model is a scripted stand-in for a language model.
@@ -710,7 +710,7 @@ func TestAFreshStartHasNoNulls(t *testing.T) {
 
 func TestServerKeepsOthersOut(t *testing.T) {
 	a := setupApp(t, &model{})
-	s := &server{app: a, token: "secret", host: "127.0.0.1:4724", tickets: map[string]time.Time{}}
+	s := &server{app: a, token: "secret", host: "127.0.0.1:4724", tickets: map[string]time.Time{}, files: map[string][2]string{}}
 	req := func(method, path, host, token, body string) int {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Host = host
@@ -991,13 +991,13 @@ func TestAddresses(t *testing.T) {
 			t.Error(addr, f, err)
 		}
 	}
-	// The example in geist.md must be true.
-	doc, _ := os.ReadFile("geist.md")
+	// The example in GEIST.md must be true.
+	doc, _ := os.ReadFile("GEIST.md")
 	_, ex, _ := strings.Cut(string(doc), "not a syntax of our own:\n\n```\n")
 	ex, _, _ = strings.Cut(ex, "```")
 	for addr, v := range map[string]string{"birthday": "4 May (2026-11-02)", "database:k": "v", "garden:south wall": "room for two rows (2026-12-26)", "garden:tools:spade": "in the shed", "spade": "in the shed"} {
 		if f, err := lookup(ex, addr); err != nil || f == nil || f.value != v {
-			t.Error("geist.md:", addr, f, err)
+			t.Error("GEIST.md:", addr, f, err)
 		}
 	}
 	set("house:status", "sold")

@@ -6,21 +6,31 @@ grai is a small chat program for Linux. It runs open models on your own computer
 
 This repository holds two things:
 
-- **[geist.md](geist.md)**, a proposal for the layout of those files. It is in the public domain, and any chat app may adopt it.
+- **[GEIST.md](GEIST.md)**, a proposal for the layout of those files. It is in the public domain, and any chat app may adopt it.
 - **grai**, a program that uses it. One binary, no dependencies beyond Go's standard library, no vendored code.
 
 ## Try it
 
-You need Linux and [Go](https://go.dev/dl/) 1.25 or later. You don't need a drive to start.
+You need Linux and [Go](https://go.dev/dl/) 1.25 or later. On Ubuntu: `sudo snap install go --classic`. You don't need a drive to start.
 
 ```
-git clone https://github.com/machdyne/grai
+git clone https://github.com/graidefense/grai
 cd grai
 make install        # puts grai in ~/.local/bin
 grai setup          # engine, model, hotkey, start at login: one question each
 grai new maxfield   # makes an agent on this computer
 grai
 ```
+
+To update, in the same folder:
+
+```
+git pull
+make install
+grai stop           # ends the old version, which keeps running in the background
+```
+
+The next `grai` starts the new one. Agents, settings and models stay as they are. Files you gave to agents are temporary and go when grai stops, so save what you need first. The engine updates separately: `grai engine`.
 
 Then:
 
@@ -57,6 +67,23 @@ grai access                           # the whole picture
 
 Access means reading, never changing, and it covers memory, not instructions or conversations. grai also tells you about indirect ways: if Carl reads Alan and Alan reads everyone, what Alan writes down can reach Carl. The rules stay on this computer. grai shows a line in the conversation whenever one agent reads another.
 
+## Files and commands
+
+Drop files into the window, or give them in the terminal. They can be large, because the agent doesn't read them into its context. It looks into them with ordinary commands, such as `head`, `grep` and `awk`:
+
+```
+grai give alan sales.csv
+grai allow alan run                   # the first time; the window asks too
+```
+
+The files are copied to a temporary folder on this computer, never to the drive. What the agent makes appears beside them, and you can save it from the window. The folder is removed when the agent leaves, when you empty the conversation and when grai stops, so save what you want to keep.
+
+Commands run in a sandbox made by [bubblewrap](https://github.com/containers/bubblewrap), which Flatpak uses too. Inside it there is no network, and nothing of your computer but its programs, these files and the memory the agent may read. Install it with `sudo apt install bubblewrap`, `sudo dnf install bubblewrap` or `sudo pacman -S bubblewrap`. See [docs/sandbox.md](docs/sandbox.md).
+
+## Settings
+
+**grai settings**, at the bottom of the list of agents, holds everything that isn't about one agent: your name, start at login, models and engine, what each agent may do, and backups. **Settings** beside an agent's name holds its model, instructions, home and backups. The commands on this page do the same things.
+
 ## Models
 
 ```
@@ -84,18 +111,21 @@ An agent's memory is an unusual thing to store. It is tiny, it is rewritten afte
 
 Flash memory wears a little with every erase, and it slowly loses its charge. Ferroelectric memory (F-RAM) stores each bit as the position of atoms in a crystal. It needs no erasing, it writes at once, and it is rated for so many writes that wear stops being a question: a trillion cycles, once every second, is more than 31,000 years.
 
-We make USB drives with it:
+Machdyne makes USB drives with it:
 
 - **[Kaltstahl](https://machdyne.com/product/kaltstahl-storage-device/)**, 256 KB. Room for several agents with their memories and recent history. Rated to keep data for 95 years at 55 °C and over 200 years at 35 °C.
+- **[Edelstahl](https://machdyne.com/product/edelstahl/)**, 8 MB in a stainless steel case.
 - **[FERRIT-8](https://machdyne.com/product/ferrit-8/)**, up to 64 MB in a lockable 1U rack case, with removable memory cards.
+- **[FERRIT-16](https://machdyne.com/product/ferrit-16/)**, up to 128 MB in an aluminium cage, with removable memory cards.
 
-grai recognises both and mounts them if your desktop doesn't. Everything else works the same on any other drive. See [docs/drives.md](docs/drives.md).
+grai recognises all of them and mounts them if your desktop doesn't. Everything else works the same on any other drive. See [docs/drives.md](docs/drives.md).
 
 ## What grai promises
 
 - Nothing is loaded from a drive until you allow it, and grai asks again if the agent's instructions change.
 - An agent reads another's memory only if you allowed it.
 - Messages in an agent's inbox are treated as information, not as orders.
+- An agent runs commands only if you allowed it, and only in a sandbox without network.
 - Scheduled tasks need a separate yes on each computer.
 - When a drive is unplugged, the agent is dropped and the engine that read it is stopped.
 - There is no telemetry and no account. grai goes online only to download the engine or a model, or to use a server you set.

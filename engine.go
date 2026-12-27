@@ -272,6 +272,7 @@ type Backend struct {
 	Ctx             int
 	Engine          bool
 	Ollama          bool // speaks Ollama's own protocol
+	Run             bool // the agent may run commands
 	Tools           bool // the model can call tools, so the agent can remember
 }
 
@@ -298,7 +299,7 @@ func (b Backend) Chat(ctx context.Context, msgs []ChatMsg, thinking bool, delta 
 	}
 	body := map[string]any{"model": b.Model, "messages": msgs, "stream": true}
 	if b.Tools {
-		body["tools"] = tools
+		body["tools"] = toolList(b.Run)
 	}
 	if b.Engine {
 		body["chat_template_kwargs"] = map[string]any{"enable_thinking": thinking}

@@ -26,9 +26,9 @@ var forms = map[string]struct {
 }{
 	"access": {0, "access"}, "backups": {0, "backups"},
 	"new": {2, "new NAME [PLACE]"}, "move": {2, "move NAME PLACE"}, "copy": {3, "copy NAME PLACE [NEWNAME]"},
-	"edit":   {1, "edit NAME"},
+	"edit": {1, "edit NAME"}, "give": {1000, "give NAME FILE"}, "files": {1, "files NAME"},
 	"backup": {2, "backup NAME [PLACE]"}, "restore": {3, "restore NAME [DATE] [PLACE]"}, "remove": {1, "remove NAME"},
-	"allow": {3, "allow NAME [read NAME]"}, "deny": {3, "deny NAME [read NAME]"},
+	"allow": {3, "allow NAME [read NAME] or allow NAME run"}, "deny": {3, "deny NAME [read NAME] or deny NAME run"},
 }
 
 func check(cmd string, args []string) error {
@@ -199,6 +199,17 @@ func manage(c Client, cmd string, args []string) error {
 			}
 			return nil
 		}
+		if args[1] == "run" && len(args) == 2 {
+			if err := c.post("run", Request{Agent: a.ID, Yes: cmd == "allow"}, nil); err != nil {
+				return err
+			}
+			if cmd == "allow" {
+				fmt.Printf("%s may now run commands, in a sandbox without network. Give it files with: grai give %s FILE\n", a.Title, a.Name)
+			} else {
+				fmt.Println(a.Title + " may no longer run commands.")
+			}
+			return nil
+		}
 		target := arg(args, 2)
 		if args[1] != "read" || target == "" {
 			return check(cmd, make([]string, 9))
@@ -243,6 +254,34 @@ func manage(c Client, cmd string, args []string) error {
 	}
 	if cmd == "edit" {
 		return edit(c, a)
+	}
+	if cmd == "give" {
+		if len(args) < 2 {
+			return check(cmd, make([]string, 1001))
+		}
+		for _, f := range args[1:] {
+			if err := c.give(a.ID, f); err != nil {
+				return fmt.Errorf("%s: %w", f, err)
+			}
+		}
+	}
+	if cmd == "files" || cmd == "give" {
+		if v, err = c.state(); err != nil {
+			return err
+		}
+		x := v.agent(a.ID)
+		if x == nil || len(x.Files) == 0 {
+			fmt.Println("There are no files. Add some with: grai give " + a.Name + " FILE")
+			return nil
+		}
+		fmt.Println(workDir(a.ID) + " (temporary)")
+		for _, f := range x.Files {
+			fmt.Printf("  %-40s %9s\n", f.Name, human(f.Size))
+		}
+		if !x.Runs {
+			fmt.Printf("%s can't look into files yet. To let it: grai allow %s run\n", a.Title, a.Name)
+		}
+		return nil
 	}
 	from := v.drive(a.Drive)
 	if cmd == "remove" {
@@ -306,6 +345,9 @@ func showAccess(c Client) error {
 		reads := "only its own memory"
 		if len(r.Reads) > 0 {
 			reads = strings.Join(r.Reads, ", ")
+		}
+		if r.Runs {
+			reads += "; runs commands in the sandbox"
 		}
 		if len(r.Asks) > 0 {
 			reads += "  (asks for: " + strings.Join(r.Asks, ", ") + ")"

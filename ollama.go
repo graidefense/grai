@@ -77,7 +77,7 @@ func (b Backend) chatOllama(ctx context.Context, msgs []ChatMsg, thinking bool, 
 	body := map[string]any{"model": b.Model, "messages": out, "stream": true, "think": thinking,
 		"keep_alive": "15m", "options": map[string]any{"num_ctx": b.Ctx}}
 	if b.Tools {
-		body["tools"] = tools
+		body["tools"] = toolList(b.Run)
 	}
 	js, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(ctx, "POST", b.URL+"/api/chat", bytes.NewReader(js))

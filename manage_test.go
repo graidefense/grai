@@ -2,13 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/machdyne/grai/geist"
+	"graidefense.com/grai/geist"
 )
 
 // crew plugs in one drive for each name and allows every agent.
@@ -255,5 +256,55 @@ func TestAnAgentMayBeCalledEveryone(t *testing.T) {
 	}
 	if geist.SafeName("*") == "*" {
 		t.Fatal("an agent could be called *")
+	}
+}
+
+func TestSettings(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	a, _, id, _ := one(t, &model{}, "")
+	b, _ := json.Marshal(a.settings())
+	if strings.Contains(string(b), "null") {
+		t.Fatal(string(b))
+	}
+	for _, x := range [][2]string{{"name", "Joe"}, {"window", "false"}, {"history_kb", "64"}, {"context", "8192"}, {"thinking", "true"}, {"server", "http://127.0.0.1:1"}, {"server_key", "k-123"}, {"start", "true"}} {
+		if err := a.configure(x[0], x[1]); err != nil {
+			t.Fatal(x, err)
+		}
+	}
+	v := a.settings()
+	b, _ = json.Marshal(v)
+	if v.Name != "Joe" || v.Window || v.HistoryKB != 64 || v.Context != 8192 || !v.HasKey || !v.Start || strings.Contains(string(b), "k-123") {
+		t.Fatal(string(b))
+	}
+	if c, _ := loadConfig(); c.Name != "Joe" || c.ServerKey != "k-123" || !c.Quiet {
+		t.Fatal(c)
+	}
+	for _, x := range [][2]string{{"name", ""}, {"name", "a:b"}, {"history_kb", "0"}, {"context", "x"}, {"server", "file:///etc/passwd"}, {"nonsense", "1"}} {
+		if a.configure(x[0], x[1]) == nil {
+			t.Error("accepted", x)
+		}
+	}
+	// The key of one server must not go to the next.
+	a.configure("server", "http://127.0.0.1:2")
+	if a.settings().HasKey {
+		t.Error("kept the key for another server")
+	}
+	if err := a.configure("start", "false"); err != nil || a.settings().Start {
+		t.Error("still starts", err)
+	}
+	a.mu.Lock()
+	a.st.Allowed["gone/vera"] = "x"
+	key := a.agents[id].key
+	a.mu.Unlock()
+	if v := a.settings(); len(v.Absent) != 1 || v.Absent[0].Name != "vera" || a.forgetAgent(v.Absent[0].Key) != nil || len(a.settings().Absent) != 0 {
+		t.Error("absent agents", v.Absent)
+	}
+	if a.forgetAgent(key) == nil {
+		t.Error("forgot an agent that is here")
+	}
+	for in, out := range map[string]string{"['/a/', '" + ourKey + "']": "['/a/']", "['" + ourKey + "']": "@as []", "@as []": "@as []", "['/a/', '/b/']": "['/a/', '/b/']"} {
+		if got := dropKey(in, ourKey); got != out {
+			t.Error(in, got)
+		}
 	}
 }

@@ -1,3 +1,3 @@
-module github.com/machdyne/grai
+module graidefense.com/grai
 
 go 1.25

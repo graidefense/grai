@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-var version = "0.7.5"
+var version = "0.8.2"
 
 const usage = `grai: talk to your agents
 
@@ -32,6 +32,8 @@ Agents. Each has one home: this computer or a drive.
   grai backups                  list the backups
   grai restore NAME [DATE] [PLACE]   where it lives now, unless you say where
   grai remove NAME              delete one
+  grai give NAME FILE           copy a file to an agent that may run commands
+  grai files NAME               list its files; they are temporary
   grai folder PATH              use a folder like a drive
 
 Permission. Without it, an agent reads only its own memory.
@@ -39,6 +41,7 @@ Permission. Without it, an agent reads only its own memory.
   grai allow NAME read NAME     let one agent read another's memory
   grai allow NAME read '*'      let it read everyone's, now and later (keep the quotes)
   grai deny NAME read NAME      take it back, or make an exception to '*'
+  grai allow NAME run           let an agent run commands, in a sandbox without network
   grai access                   show who may read what
 
 PLACE is a drive's name, its USB port, or "computer". If two agents have the
@@ -81,7 +84,7 @@ func run(cmd string, args []string) error {
 		}
 		return nil
 	case "", "window", "setup", "say", "new", "agents", "folder", "models", "get", "engine",
-		"move", "copy", "edit", "backup", "backups", "restore", "remove", "allow", "deny", "access":
+		"move", "copy", "edit", "give", "files", "backup", "backups", "restore", "remove", "allow", "deny", "access":
 	default:
 		return fmt.Errorf("there is no command %q. Try: grai help", cmd)
 	}
@@ -101,7 +104,7 @@ func run(cmd string, args []string) error {
 		return say(c, text)
 	case "new":
 		return newAgent(c, args)
-	case "move", "copy", "edit", "backup", "backups", "restore", "remove", "allow", "deny", "access":
+	case "move", "copy", "edit", "give", "files", "backup", "backups", "restore", "remove", "allow", "deny", "access":
 		return manage(c, cmd, args)
 	case "agents":
 		v, err := settled(c)

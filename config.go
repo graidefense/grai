@@ -73,7 +73,7 @@ func loadConfig() (Config, error) {
 		err = nil
 	}
 	if c.Name == "" {
-		c.Name = "owner"
+		c.Name = "user"
 		if u, e := user.Current(); e == nil && u.Username != "" {
 			c.Name = u.Username
 		}
