@@ -24,8 +24,10 @@ type SettingsView struct {
 	Context    int      `json:"context"`
 	EngineArgs []string `json:"engine_args"`
 	Server     string   `json:"server"`
-	HasKey     bool     `json:"has_key"` // the key itself is never shown again
-	Sandbox    string   `json:"sandbox"` // why commands can't run here
+	HasKey     bool     `json:"has_key"`  // the key itself is never shown again
+	Work       string   `json:"work"`     // how agents with tools are told to work
+	WorkOwn    bool     `json:"work_own"` // the user changed it
+	Sandbox    string   `json:"sandbox"`  // why commands can't run here
 	Leaks      []string `json:"leaks"`
 	Absent     []Absent `json:"absent"`
 	File       string   `json:"file"`
@@ -49,9 +51,11 @@ func (a *App) settings() SettingsView {
 			v.Hotkey = "on"
 		}
 	}
+	v.Work = a.habits()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	c := a.cfg
+	v.WorkOwn = c.Work != nil
 	v.Name, v.Window, v.HistoryKB, v.Context, v.Server, v.HasKey = c.Name, !c.Quiet, c.HistoryKB, c.Context, c.Server, c.ServerKey != ""
 	if v.HistoryKB == 0 {
 		v.HistoryKB = 32
@@ -94,6 +98,18 @@ func (a *App) configure(name, value string) error {
 		set = func(c *Config) { c.Name = value }
 	case "window":
 		set = func(c *Config) { c.Quiet = !yes }
+	case "work":
+		if len(value) > 4000 {
+			return errors.New("this is too long. The model reads it before every answer, so keep it under 4000 characters")
+		}
+		set = func(c *Config) {
+			c.Work = &value
+			if value == workHelp {
+				c.Work = nil
+			}
+		}
+	case "work_original":
+		set = func(c *Config) { c.Work = nil }
 	case "thinking":
 		set = func(c *Config) { c.Thinking = yes }
 	case "history_kb":

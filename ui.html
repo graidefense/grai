@@ -148,6 +148,8 @@ dialog label { display: block; font-weight: 600; }
 dialog .err { color: var(--straw); font-weight: 600; }
 .bar { display: flex; gap: 2px; height: 16px; margin: 4px 0 12px; }
 .bar i { min-width: 2px; }
+pre.told { max-height: 46vh; overflow: auto; margin: 0 0 12px; padding: 10px 14px; background: var(--steel); font: 13px/1.5 "DejaVu Sans Mono", ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+dialog dl.tools { display: block; } dialog dl.tools dd { margin: 0 0 8px; }
 .parts dt i { display: inline-block; width: 11px; height: 11px; margin-right: 8px; }
 .parts dd { text-align: right; font-variant-numeric: tabular-nums; }
 .ka { background: var(--soft); } .kb { background: var(--straw); } .kc { background: var(--blue); } .kd { background: var(--steel); }
@@ -324,6 +326,7 @@ async function contextOf(id) {
       el("p", { textContent: (u.measured ? "" : "About ") + count(taken(u)) + " of " + count(u.size) + " tokens are in use. This is what " + a.model + " reads before each answer." }),
       el("div", { className: "bar" }, ...parts.filter(p => p.n > 0).map(p => { const e = el("i", { className: "k" + p.c, title: p.name }); e.style.flexGrow = p.n; return e; })),
       el("dl", { className: "parts" }, ...parts.flatMap(p => [el("dt", {}, el("i", { className: "k" + p.c }), p.name), el("dd", { textContent: count(p.n) })])));
+    s.append(el("p", {}, btn("Show what " + a.title + " is told", () => told(id), "link")));
     const say = t => s.append(el("p", { textContent: t }));
     if (u.compacted || u.summary) {
       say((u.compacted === 1 ? "1 older message is" : (u.compacted || "Some") + " older messages are") + " replaced by a summary, so that the conversation can go on. You still see them here, but the model reads only the summary.");
@@ -337,6 +340,18 @@ async function contextOf(id) {
     s.append(el("section", {}, row));
     s.append(el("div", { className: "row end" }, u.messages > 2 && btn("Summarise now", async () => { s.close(); try { await api("compact", { agent: id }); } catch (e) { note(e.message, "bad"); } weigh(id); }), btn("Done", () => s.close(), "act")));
   });
+}
+
+// told shows the text that the model gets before the conversation, word for word.
+async function told(id) {
+  let p; try { p = await api("prompt", { agent: id }); } catch (e) { return note(e.message, "bad"); }
+  const a = agent(id);
+  sheet(s => s.append(el("h2", { textContent: "What " + a.title + " is told" }),
+    el("p", { textContent: "This is the exact text that " + a.model + " gets before the conversation. It comes from geist.txt, " + a.title + "'s instructions and memory, and grai." }),
+    el("pre", { className: "told", textContent: p.text, tabIndex: 0 }),
+    p.tools.length > 0 && el("details", {}, el("summary", { textContent: "Its " + p.tools.length + " tools" }), el("dl", { className: "tools" }, ...p.tools.flatMap(t => [el("dt", {}, el("code", { textContent: t.name })), el("dd", { textContent: t.text })]))),
+    el("div", { className: "row end" }, btn("Change instructions", attempt(() => { s.close(); return edit("instructions", "Who " + a.title + " is", "Keep it short, because small models read little at once."); })),
+      btn("Change working habits", () => prefs("general")), btn("Back", () => contextOf(id), "act"))));
 }
 
 function drawHead() {
@@ -436,6 +451,11 @@ async function prefs(tab, said) {
         v.hotkey ? opt("Super+G opens and closes this window", "", sw(v.hotkey === "on", c => set("hotkey", () => c.checked)))
           : el("details", {}, el("summary", { textContent: "Open this window with a key" }), el("pre", { textContent: v.hotkey_help, style: "white-space:pre-wrap;font-size:13px" })));
       part("Conversations", opt("Length kept for new agents, in KB", "Older messages make room for new ones. Each agent carries its own limit in history.txt, so agents you already have keep theirs.", field("history_kb", v.history_kb, { type: "number", min: 1, max: 1024 })));
+      const w = el("textarea", { value: v.work, rows: 7, maxLength: 4000, style: "height: 11.5rem; min-height: 0" });
+      w.setAttribute("aria-label", "Working habits");
+      part("Working habits", el("p", { textContent: "grai tells this to every agent that may run commands or open web pages. An agent's own instructions can add to it. Leave it empty to say nothing." }), w,
+        el("div", { className: "row" }, btn("Save working habits", set("work", () => w.value, "Saved. It counts from the next message on.")),
+          v.work_own && btn("Restore the original", set("work_original", () => "", "The original is back."))));
       const f = el("input", { placeholder: "/home/you/agents" });
       f.setAttribute("aria-label", "Folder");
       part("Folders", el("p", { textContent: "grai can treat a folder like a drive." }),

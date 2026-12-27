@@ -84,6 +84,7 @@ The window changes these. They are kept in `~/.config/grai/config.json`, all opt
 | `context` | Tokens read at once. Default: 16384 |
 | `history_kb` | History limit written into a new agent's `history.txt`, 1 to 1024. Default: 32. Existing agents keep theirs, because the limit in the file is the same for every computer |
 | `thinking` | Let models think before they answer |
+| `work` | How agents that have commands or web pages should work, instead of grai's own text. Empty: say nothing |
 | `quiet` | Don't open the window when a drive is plugged in |
 | `engine_args` | More options for llama-server, for example `["-ngl", "20"]` |
 | `server`, `server_key` | An OpenAI-compatible server to use as well |

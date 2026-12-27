@@ -16,6 +16,7 @@ type Config struct {
 	Context    int      `json:"context,omitempty"`     // tokens the model reads at once
 	HistoryKB  int      `json:"history_kb,omitempty"`  // history limit for new agents
 	Thinking   bool     `json:"thinking,omitempty"`    // let models think before they answer
+	Work       *string  `json:"work,omitempty"`        // how agents with tools should work, if not as grai says
 	Quiet      bool     `json:"quiet,omitempty"`       // don't open the window on plug-in
 	EngineArgs []string `json:"engine_args,omitempty"` // extra options for llama-server
 	Server     string   `json:"server,omitempty"`      // use this OpenAI-compatible server too

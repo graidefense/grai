@@ -326,6 +326,7 @@ func (s *server) api() http.Handler {
 		return "/file/" + t, nil
 	})
 	post("remove-file", func(q Request) (any, error) { return nil, a.removeFile(q.Agent, q.Name) })
+	post("prompt", func(q Request) (any, error) { return a.prompt(q.Agent) })
 	post("usage", func(q Request) (any, error) { return a.usage(q.Agent) })
 	post("compact", func(q Request) (any, error) { return nil, a.compactNow(q.Agent) })
 	post("steps", func(q Request) (any, error) {

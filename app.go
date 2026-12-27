@@ -887,7 +887,10 @@ func (a *App) system(id, task string, able bool) (sys string, err error) {
 				b.WriteString(strings.ReplaceAll(runHelp, "PERSON", a.me()) + filesText(id))
 			}
 			if run || web {
-				b.WriteString(workHelp + a.recent(id))
+				if w := a.habits(); w != "" {
+					b.WriteString("\n\n" + w)
+				}
+				b.WriteString(a.recent(id))
 			}
 		}
 		if in := ag.Inbox(); len(in) > 0 {
@@ -1024,10 +1027,7 @@ func (a *App) answer(ctx context.Context, id, text, task string, cut int) error 
 				return ctx.Err()
 			} // without a summary the oldest messages are left out
 		}
-		if note != "" {
-			sys += "\n\nThe earlier part of this conversation, as a summary:\n" + note
-		}
-		msgs = prompt(sys, name, rest, last, limit)
+		msgs = prompt(withSummary(sys, note), name, rest, last, limit)
 		a.mu.Lock()
 		known := a.toolless[id+"|"+be.Model]
 		if id != "" && !be.Tools {

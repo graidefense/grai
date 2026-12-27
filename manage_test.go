@@ -284,6 +284,23 @@ func TestSettings(t *testing.T) {
 			t.Error("accepted", x)
 		}
 	}
+	// Working habits: changed, emptied, restored.
+	a.st.Access[a.agents[id].key] = Rule{Web: true}
+	for _, x := range [][3]string{{"work", "  Hum while you work. ", "Hum while you work."}, {"work", "", ""}, {"work_original", "", workHelp}, {"work", workHelp, workHelp}} {
+		if err := a.configure(x[0], x[1]); err != nil {
+			t.Fatal(err)
+		}
+		p, err := a.prompt(id)
+		if v := a.settings(); err != nil || v.Work != x[2] || !strings.Contains(p.Text, x[2]) || strings.Contains(p.Text, "How to work") != (x[2] == workHelp) || v.WorkOwn == (x[2] == workHelp) {
+			t.Errorf("%q: %q %v %v", x[1], v.Work, v.WorkOwn, err)
+		}
+		if n := len(p.Tools); n != 7 || p.Tools[6].Name != "fetch_page" {
+			t.Error(p.Tools)
+		}
+	}
+	if a.configure("work", strings.Repeat("x", 4001)) == nil {
+		t.Error("accepted a very long text")
+	}
 	// The key of one server must not go to the next.
 	a.configure("server", "http://127.0.0.1:2")
 	if a.settings().HasKey {

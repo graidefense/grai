@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -90,6 +91,69 @@ func (c *circle) note(command, result string) {
 	c.command, c.result, c.n = command, result, 1
 }
 
-const workHelp = `
+// workHelp is how an agent with tools is told to work. The user can change it
+// in the settings.
+const workHelp = `How to work on a task with several steps: first say in one or two lines what you plan. Then do one step at a time, and say in a few words what each is for. Read every result before the next step. If something fails, find out why and try another way. Go on until the task is done, without asking whether you should. Before you say that it is done, check the result, for example by looking at the file you made. Say plainly what you couldn't do.`
 
-How to work on a task with several steps: first say in one or two lines what you plan. Then do one step at a time, and say in a few words what each is for. Read every result before the next step. If something fails, find out why and try another way. Go on until the task is done, without asking whether you should. Before you say that it is done, check the result, for example by looking at the file you made. Say plainly what you couldn't do.`
+// habits is what the user made of it. The caller doesn't hold a.mu.
+func (a *App) habits() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cfg.Work != nil {
+		return *a.cfg.Work
+	}
+	return workHelp
+}
+
+// Prompt is everything that a model is given before the conversation.
+type Prompt struct {
+	Text  string `json:"text"`
+	Tools []Tool `json:"tools"`
+}
+
+type Tool struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
+// prompt shows the exact text that an agent's model would read now.
+func (a *App) prompt(id string) (Prompt, error) {
+	p := Prompt{Tools: []Tool{}}
+	a.mu.Lock()
+	in := a.agents[id]
+	if in == nil {
+		a.mu.Unlock()
+		return p, errNoAgent
+	}
+	able, run, web := !a.toolless[in.Model], a.mayRun(in), a.mayOpen(in)
+	a.mu.Unlock()
+	sys, err := a.system(id, "", able)
+	if err != nil {
+		return p, err
+	}
+	hist, err := a.messages(id)
+	if err != nil {
+		return p, err
+	}
+	_, _, note := a.recall(id, hist)
+	p.Text = withSummary(sys, note)
+	if able {
+		var ts []struct {
+			Function struct{ Name, Description string }
+		}
+		if err := json.Unmarshal(toolList(run, web), &ts); err != nil {
+			return p, err
+		}
+		for _, t := range ts {
+			p.Tools = append(p.Tools, Tool{t.Function.Name, t.Function.Description})
+		}
+	}
+	return p, nil
+}
+
+func withSummary(sys, note string) string {
+	if note == "" {
+		return sys
+	}
+	return sys + "\n\nThe earlier part of this conversation, as a summary:\n" + note
+}

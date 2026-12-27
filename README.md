@@ -108,7 +108,7 @@ grai opens the page and gives the agent its text. You see every address before i
 
 For a task with several steps, an agent that may run commands or open web pages says what it plans, goes on step by step and checks the result. You see each step as it happens. Click one to see its command and what came of it. **Stop** ends it at any time, and after 40 steps it pauses until you write "go on".
 
-A model can read only so much at once. This is its context. **Context**, beside the agent's name, shows how full it is and with what, and lets you change its length. When a conversation no longer fits, the agent summarises the older part and goes on with the summary. Your messages stay in `history.txt`. In the terminal: `/context`, `/context 32768` and `/compact`.
+A model can read only so much at once. This is its context. **Context**, beside the agent's name, shows how full it is and with what, and lets you change its length. When a conversation no longer fits, the agent summarises the older part and goes on with the summary. Your messages stay in `history.txt`. In the terminal: `/context`, `/context 32768` and `/compact`. The same window shows every word that the agent is told. How agents should work on a task is a text you can change in **grai settings**, General.
 
 ## Settings
 
