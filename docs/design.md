@@ -11,7 +11,8 @@ window ───┘   127.0.0.1 only        └─ llama-server (separate progra
 | File | What it does |
 | --- | --- |
 | `geist/` | The layout: reading, safe writing, history, preferences, schedules |
-| `drives.go` | Finds drives and tells them apart |
+| `drives.go`, `plist.go`, `descriptor.go` | Finds drives and tells them apart |
+| `sys_*.go`, `desktop_*.go` | What differs between Linux, macOS and Windows |
 | `app.go` | Permission, conversation, memory, tasks |
 | `actions.go` | The agent's tools and what it is told about them |
 | `facts.go` | Names and values in `memory.txt` |

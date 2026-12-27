@@ -21,6 +21,8 @@ A command may take 60 seconds, 20 seconds of processor time for each process and
 
 A sandbox protects your computer from the agent. It doesn't protect the agent's memory, because the agent has to read that. With a network, a sentence hidden in some file could make a model send the memory away in one command. Web pages are opened by grai instead, where you can see the address: see [web.md](web.md).
 
+The sandbox is made by the Linux kernel, so on macOS and Windows agents can't run commands yet.
+
 ## If it doesn't start
 
 `grai settings`, Security, says what is wrong. Ubuntu 24.04 stops ordinary programs from making sandboxes until there is an AppArmor rule for them. Ubuntu keeps one for bubblewrap in a package:

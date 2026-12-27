@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -134,7 +133,7 @@ func copyDir(from, to *Drive, src, dst string, top bool) error {
 }
 
 func copyFile(from, to *Drive, src, dst string) error {
-	r, err := from.root.OpenFile(src, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	r, err := from.root.OpenFile(src, os.O_RDONLY|noFollow, 0)
 	if err != nil {
 		return err
 	}

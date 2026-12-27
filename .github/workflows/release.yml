@@ -1,0 +1,89 @@
+# Tests every push. When the version in main.go is new, it also publishes a
+# release with programs for Linux, macOS and Windows. Nobody has to set a tag:
+# change the version, push, and wait a few minutes.
+name: release
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      new: ${{ steps.v.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          tag=v$(sed -n 's/^var version = "\(.*\)"/\1/p' main.go)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null; then new=false; else new=true; fi
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod, cache: false }
+      - run: sudo apt-get install -y --no-install-recommends bubblewrap
+      - run: make test
+
+  # macOS and Windows are new. If one of them fails, the release goes out
+  # without it.
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod, cache: false }
+      - run: go vet ./...
+      - run: go test ./geist
+      - run: go test -v -run 'Smoke|OtherSystems|Readable|Decode|WebAddresses' .
+      - name: Everything else, for information
+        continue-on-error: true
+        run: mkdir -p /private/tmp/t && TMPDIR=/private/tmp/t go test .
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod, cache: false }
+      - run: go vet ./...
+      - run: go test ./geist
+      - run: go test -v -run "Smoke|OtherSystems|Readable|Decode|WebAddresses" .
+
+  release:
+    needs: [version, linux, macos, windows]
+    if: always() && github.event_name == 'push' && needs.version.outputs.new == 'true' && needs.linux.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod, cache: false }
+      - name: Build
+        run: |
+          p="linux/amd64 linux/arm64"
+          [ "${{ needs.macos.result }}" = success ] && p="$p darwin/arm64 darwin/amd64"
+          [ "${{ needs.windows.result }}" = success ] && p="$p windows/amd64 windows/arm64"
+          make dist PLATFORMS="$p"
+      - name: Publish
+        run: |
+          last=$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)
+          {
+            if [ -n "$last" ]; then git log --reverse --format='- %s' "$last..HEAD"; else echo "The first release."; fi
+            echo
+            echo "Linux is the main system. The programs for macOS and Windows are new and little tested. How to install: see the README."
+          } > notes.md
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "grai ${TAG#v}" --notes-file notes.md --latest

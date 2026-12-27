@@ -1,5 +1,5 @@
 // Package geist reads and writes the geist layout: a plain-text home for an
-// AI agent on a drive you own. See GEIST.md at the top of this repository.
+// AI agent on a computer or a removable drive. See GEIST.md at the top of this repository.
 //
 // The package only touches files. It never runs anything, never uses the
 // network and never follows a link out of the drive.
@@ -16,7 +16,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -85,7 +84,7 @@ func (d *Drive) Read(name string) (string, error) {
 	if !st.Mode().IsRegular() {
 		return "", fmt.Errorf("%s is not an ordinary file", name)
 	}
-	f, err := d.root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := d.root.OpenFile(name, os.O_RDONLY|noFollow, 0)
 	if err != nil {
 		return "", err
 	}
@@ -165,19 +164,16 @@ func (d *Drive) sync(dir string) error {
 		return err
 	}
 	defer f.Close()
-	if err := f.Sync(); err != nil && !errors.Is(err, syscall.EINVAL) {
-		return err
-	}
-	return nil
+	return flushDir(f)
 }
 
 func friendly(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, syscall.ENOSPC):
+	case IsFull(err):
 		return ErrFull
-	case errors.Is(err, syscall.EROFS):
+	case isReadOnly(err):
 		return ErrReadOnly
 	}
 	return err
@@ -187,7 +183,7 @@ func (d *Drive) names(dir string, wantDir bool) []string {
 	if d.real(dir+"/") != nil {
 		return nil
 	}
-	f, err := d.root.OpenFile(dir, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := d.root.OpenFile(dir, os.O_RDONLY|noWait, 0)
 	if err != nil {
 		return nil
 	}

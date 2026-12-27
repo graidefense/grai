@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -63,15 +62,6 @@ func (w *window) environ() []string {
 	return append(out, w.env...)
 }
 
-func findBrowser() string {
-	for _, b := range []string{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave-browser", "brave", "microsoft-edge", "vivaldi"} {
-		if p, err := exec.LookPath(b); err == nil {
-			return p
-		}
-	}
-	return ""
-}
-
 // toggle opens the window, or closes it if it is open. This is what the
 // hotkey runs.
 func (w *window) toggle() (string, error) {
@@ -79,7 +69,7 @@ func (w *window) toggle() (string, error) {
 	if c := w.cmd; c != nil {
 		w.cmd = nil
 		w.mu.Unlock()
-		c.Process.Signal(syscall.SIGTERM)
+		closeWindow(c.Process)
 		return "closed", nil
 	}
 	w.mu.Unlock()
@@ -92,12 +82,12 @@ func (w *window) open() (string, error) {
 	if w.cmd != nil {
 		return "open", nil
 	}
-	if len(w.env) == 0 {
+	if !hasDesktop(w.env) {
 		return "", errors.New("there is no graphical desktop here. The terminal chat works without one: grai")
 	}
 	bin := findBrowser()
 	if bin == "" { // Firefox and others: an ordinary tab
-		c := exec.Command("xdg-open", w.url())
+		c := openURL(w.url())
 		c.Env = w.environ()
 		if err := c.Run(); err != nil {
 			return "", errors.New("no browser found to show the window in")
@@ -119,7 +109,7 @@ func (w *window) open() (string, error) {
 	args = append(args, strings.Fields(os.Getenv("GRAI_BROWSER_ARGS"))...)
 	c := exec.Command(bin, args...)
 	c.Env = w.environ()
-	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	apart(c)
 	if err := c.Start(); err != nil {
 		return "", err
 	}
@@ -149,7 +139,7 @@ func (w *window) link(name string) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	c := exec.Command("xdg-open", u)
+	c := openURL(u)
 	c.Env = w.environ()
 	if err := c.Run(); err != nil {
 		return errors.New("your browser didn't open. The address is " + u)
@@ -161,7 +151,7 @@ func (w *window) close() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.cmd != nil {
-		w.cmd.Process.Signal(syscall.SIGTERM)
+		closeWindow(w.cmd.Process)
 		w.cmd = nil
 	}
 }
@@ -220,126 +210,11 @@ func join(names []string) string {
 	}
 }
 
-func notify(title, text string) {
-	if p, err := exec.LookPath("notify-send"); err == nil && root == "" {
-		exec.Command(p, "-a", "grai", "-i", iconFile(), "--", title, text).Start()
-	}
-}
-
 // The setup steps below change the user's desktop, so each one is only run
 // after a yes in `grai setup`.
 
-const keysPath = "org.gnome.settings-daemon.plugins.media-keys"
-
-func gnome() bool {
-	_, err := exec.LookPath("gsettings")
-	return err == nil && strings.Contains(strings.ToUpper(os.Getenv("XDG_CURRENT_DESKTOP")), "GNOME")
-}
-
-// addKey keeps existing shortcuts and adds ours to GNOME's list.
-func addKey(list, path string) string {
-	list = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(list), "@as"))
-	if strings.Contains(list, "'"+path+"'") {
-		return list
-	}
-	inner := strings.TrimSpace(strings.Trim(list, "[]"))
-	if inner != "" {
-		inner += ", "
-	}
-	return "[" + inner + "'" + path + "']"
-}
-
-const ourKey = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/grai/"
-
-func setHotkey(bin string) error {
-	const p = ourKey
-	out, err := exec.Command("gsettings", "get", keysPath, "custom-keybindings").Output()
-	if err != nil {
-		return err
-	}
-	key := keysPath + ".custom-keybinding:" + p
-	for _, c := range [][]string{
-		{"set", key, "name", variant("grai")},
-		{"set", key, "command", variant(quote(bin) + " window")},
-		{"set", key, "binding", variant("<Super>g")},
-		{"set", keysPath, "custom-keybindings", addKey(string(out), p)},
-	} {
-		if b, err := exec.Command("gsettings", c...).CombinedOutput(); err != nil {
-			return fmt.Errorf("gsettings: %s", strings.TrimSpace(string(b)))
-		}
-	}
-	return nil
-}
-
-// variant writes a string the way gsettings reads it. A bare string only works
-// as long as it doesn't begin with a quote.
-func variant(s string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
-}
-
+// quote makes a text safe for the shell.
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-
-func hotkeyHelp(bin string) string {
-	return `Add one line to your desktop's settings, then Super+G opens and closes the window:
-
-  sway or i3   bindsym Mod4+g exec ` + bin + ` window
-  Hyprland     bind = SUPER, G, exec, ` + bin + ` window
-  KDE Plasma   System Settings, Keyboard, Shortcuts, Add New, Command: ` + bin + ` window
-  Xfce         Settings, Keyboard, Application Shortcuts, Add: ` + bin + ` window`
-}
-
-func autostartFile() string {
-	return filepath.Join(filepath.Dir(configDir()), "autostart", "grai.desktop")
-}
-
-func setAutostart(bin string) error {
-	if err := mkdir(filepath.Dir(autostartFile())); err != nil {
-		return err
-	}
-	return os.WriteFile(autostartFile(), []byte(desktopFile("grai", `"`+bin+`" serve`)+"X-GNOME-Autostart-enabled=true\nNoDisplay=true\n"), 0o644)
-}
-
-//go:embed icon.svg
-var icon []byte
-
-func iconFile() string { return filepath.Join(dataDir(), "icon.svg") }
-
-func launcherFile() string {
-	return filepath.Join(filepath.Dir(dataDir()), "applications", "grai.desktop")
-}
-
-// refreshIcon brings the icon of an earlier version up to date. It only
-// touches the menu entry if the user has one.
-func refreshIcon() {
-	os.WriteFile(iconFile(), icon, 0o644)
-	b, err := os.ReadFile(launcherFile())
-	if err != nil {
-		return
-	}
-	ls := strings.Split(string(b), "\n")
-	for i, l := range ls {
-		if strings.HasPrefix(l, "Icon=") {
-			ls[i] = "Icon=" + iconFile()
-		}
-	}
-	if s := strings.Join(ls, "\n"); s != string(b) {
-		os.WriteFile(launcherFile(), []byte(s), 0o644)
-	}
-}
-
-func setLauncher(bin string) error {
-	if err := mkdir(filepath.Dir(launcherFile())); err != nil {
-		return err
-	}
-	if err := os.WriteFile(iconFile(), icon, 0o644); err != nil {
-		return err
-	}
-	return os.WriteFile(launcherFile(), []byte(desktopFile("grai", `"`+bin+`" window`)+"StartupWMClass=grai\nCategories=Utility;\nIcon="+iconFile()+"\n"), 0o644)
-}
-
-func desktopFile(name, cmd string) string {
-	return "[Desktop Entry]\nType=Application\nName=" + name + "\nComment=Talk to the agents on your drives\nExec=" + cmd + "\nTerminal=false\n"
-}
 
 // inPath says whether grai lies where the shell looks. If not, setup offers to
 // install it, because a hotkey needs an address that stays.
@@ -354,19 +229,14 @@ func inPath(bin string) bool {
 
 // stable is the address of an installed grai, if there is one.
 func stable(bin string) string {
-	home, _ := os.UserHomeDir()
-	if to := filepath.Join(home, ".local/bin/grai"); !inPath(bin) && exists(to) {
+	if to := installedAt(); !inPath(bin) && exists(to) {
 		return to
 	}
 	return bin
 }
 
 func install(bin string) (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	to := filepath.Join(home, ".local/bin/grai")
+	to := installedAt()
 	b, err := os.ReadFile(bin)
 	if err != nil {
 		return "", err
@@ -377,5 +247,17 @@ func install(bin string) (string, error) {
 	if err := os.WriteFile(to+".new", b, 0o755); err != nil {
 		return "", err
 	}
-	return to, os.Rename(to+".new", to)
+	if exe != "" { // Windows doesn't replace a program that runs, but lets it be renamed
+		os.Remove(to + ".old")
+		os.Rename(to, to+".old")
+	}
+	if err := os.Rename(to+".new", to); err != nil {
+		return "", err
+	}
+	return to, addToPath(filepath.Dir(to))
 }
+
+//go:embed icon.svg
+var icon []byte
+
+func iconFile() string { return filepath.Join(dataDir(), "icon.svg") }

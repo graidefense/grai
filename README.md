@@ -1,10 +1,10 @@
 # grai
 
-[![Your AI agent, in plain text files that you own. grai is a small chat app for Linux.](docs/preview.png)](https://graidefense.com/grai/)
+[![AI agents in plain text files that stay with you. grai is a small chat app for Linux.](docs/preview.png)](https://graidefense.com/grai/)
 
-Your AI agents, in plain text files that you own. Keep one on your computer, or move it to a drive and take it with you: plug it in and the agent is there, unplug it and the agent leaves with you.
+AI agents in plain text files that stay with you. Keep one on your computer, or move it to a drive and take it with you: plug it in and the agent is there, unplug it and the agent leaves with you.
 
-grai is a small chat program for Linux. It runs open models on your own computer, on the graphics card if there is one. What makes an agent *yours* (its instructions, its memory, your conversation) stays in plain text files on your computer or on a drive you own. You can change the model, the computer or the app, and carry on with the same agent.
+grai is a small chat program for Linux, with early versions for macOS and Windows. It runs open models on your own computer, on the graphics card if there is one. What makes an agent *yours* (its instructions, its memory, your conversation) stays in plain text files on your computer or on a drive that you carry with you. You can change the model, the computer or the app, and carry on with the same agent.
 
 This repository holds two things:
 
@@ -13,26 +13,38 @@ This repository holds two things:
 
 ## Try it
 
-You need Linux and [Go](https://go.dev/dl/) 1.25 or later. On Ubuntu: `sudo snap install go --classic`. You don't need a drive to start.
+You don't need a drive to start. On Linux with an ordinary PC:
+
+```
+curl -L https://github.com/graidefense/grai/releases/latest/download/grai-linux-amd64.tar.gz | tar xz
+./grai/grai install    # puts it in ~/.local/bin; you may need a new terminal
+grai setup             # engine, model, hotkey, start at login: one question each
+grai new maxfield      # makes an agent on this computer
+grai
+```
+
+For other computers, change the name of the file:
+
+| System | File |
+| --- | --- |
+| Linux, PC | `grai-linux-amd64.tar.gz` |
+| Linux, ARM | `grai-linux-arm64.tar.gz` |
+| Mac with Apple chip | `grai-macos-arm64.tar.gz` |
+| Mac with Intel chip | `grai-macos-amd64.tar.gz` |
+| Windows, PC | [`grai-windows-amd64.zip`](https://github.com/graidefense/grai/releases/latest/download/grai-windows-amd64.zip) |
+| Windows, ARM | [`grai-windows-arm64.zip`](https://github.com/graidefense/grai/releases/latest/download/grai-windows-arm64.zip) |
+
+Linux is the main system. **The programs for macOS and Windows are new and little tested.** They aren't signed, so Windows may warn you. On a Mac, download with `curl` as above, because macOS blocks unsigned programs that come from a browser. Agents can't run commands there yet, since the sandbox needs Linux. On Windows, unpack the zip, open a terminal in its folder and run `.\grai install`, then `grai setup` in a new terminal.
+
+**To update**, download it again in the same way and run `./grai/grai install`. It takes the place of the old version and ends it, and the next `grai` starts the new one. Agents, settings and models stay as they are. Files you gave to agents are temporary and go when grai stops, so save what you need first. The engine updates separately: `grai engine`.
+
+**To build it yourself** you need [Go](https://go.dev/dl/) 1.25 or later. On Ubuntu: `sudo snap install go --classic`.
 
 ```
 git clone https://github.com/graidefense/grai
 cd grai
-make install        # puts grai in ~/.local/bin
-grai setup          # engine, model, hotkey, start at login: one question each
-grai new maxfield   # makes an agent on this computer
-grai
+make install        # puts grai in ~/.local/bin; later: git pull, make install, grai stop
 ```
-
-To update, in the same folder:
-
-```
-git pull
-make install
-grai stop           # ends the old version, which keeps running in the background
-```
-
-The next `grai` starts the new one. Agents, settings and models stay as they are. Files you gave to agents are temporary and go when grai stops, so save what you need first. The engine updates separately: `grai engine`.
 
 Then:
 
@@ -160,7 +172,7 @@ for _, a := range d.Agents() {
 
 ## Status
 
-Version 0.2. Linux on x86-64 and arm64. If something in the layout is wrong or missing, please open an issue: that is what this version is for.
+grai is young and changes often. The newest version is on the [releases page](https://github.com/graidefense/grai/releases/latest). If something in the program or the layout is wrong or missing, please [open an issue](https://github.com/graidefense/grai/issues).
 
 ## Licence
 

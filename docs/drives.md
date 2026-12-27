@@ -8,6 +8,8 @@ Any mounted USB drive or memory card works, and so does a folder (`grai folder P
 2. **Does it hold agents?** It looks for `agents/NAME/cfg/system.txt`. An external hard drive without that is left alone: nothing is written to it, and it doesn't appear in the window. You can still choose it as a place for an agent.
 3. **Is it a Machdyne drive?** Machdyne drives report "Machdyne" as their maker. They are shown even when empty, get their F-RAM details, and are mounted if your desktop doesn't do it. Everything else works the same on any drive.
 
+On macOS, grai looks at `/Volumes` and asks `diskutil` about each drive. On Windows, it goes through the drive letters. Mounting and formatting drives is left to the system there.
+
 ## Kaltstahl and FERRIT
 
 They appear as ordinary USB drives. Most desktops mount them. Where nothing does, grai asks `udisksctl` to, which needs no root.

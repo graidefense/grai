@@ -41,7 +41,7 @@ type Absent struct {
 
 func (a *App) settings() SettingsView {
 	self, _ := os.Executable()
-	v := SettingsView{Sandbox: sandbox(), Start: exists(autostartFile()), HotkeyHelp: hotkeyHelp(stable(self)),
+	v := SettingsView{Sandbox: sandbox(), Start: hasAutostart(), HotkeyHelp: hotkeyHelp(stable(self)),
 		File: filepath.Join(configDir(), "config.json"), Folders: []string{}, EngineArgs: []string{}, Leaks: []string{}, Absent: []Absent{}}
 	if gnome() {
 		v.Hotkey = "off"
@@ -147,11 +147,7 @@ func (a *App) configure(name, value string) error {
 func (a *App) desktopSetting(name string, yes bool) error {
 	if !yes {
 		if name == "start" {
-			err := os.Remove(autostartFile())
-			if os.IsNotExist(err) {
-				err = nil
-			}
-			return err
+			return clearAutostart()
 		}
 		return removeHotkey()
 	}

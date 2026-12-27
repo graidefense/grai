@@ -17,7 +17,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -58,9 +57,7 @@ func suggestions(gpus []GPU) []Suggestion {
 		mem = max(mem, g.MB/1000)
 	}
 	if mem == 0 { // without a GPU a large model fits but is too slow to enjoy
-		var si syscall.Sysinfo_t
-		syscall.Sysinfo(&si)
-		mem = min(int(uint64(si.Totalram)*uint64(si.Unit)>>30)/2, 8)
+		mem = min(int(memory()>>30)/2, 8)
 	}
 	out := append([]Suggestion(nil), catalog...)
 	best := 0
@@ -478,8 +475,7 @@ func askOllama(ctx context.Context, name string, progress func(done, total int64
 }
 
 func room(dir string, need int64) error {
-	var st syscall.Statfs_t
-	if syscall.Statfs(dir, &st) == nil && int64(st.Bavail)*int64(st.Bsize) < need+(1<<30) {
+	if free, _, ok := diskSpace(dir); ok && free < need+(1<<30) {
 		return fmt.Errorf("this needs %s of free disk space", human(need+(1<<30)))
 	}
 	return nil

@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"graidefense.com/grai/geist"
@@ -38,7 +37,7 @@ type Drive struct {
 	Blank    bool   `json:"blank,omitempty"` // there is no file system on it
 	Saves    int64  `json:"saves"`           // files written from this computer
 
-	majmin string
+	volume string // tells whether the same drive is still in its place
 }
 
 // key identifies the drive in this computer's own records.
@@ -60,20 +59,13 @@ func (d Drive) open() (*geist.Drive, error) {
 		return nil, errGone
 	}
 	// If the drive is gone, a leftover folder in its place is not the drive.
-	if d.majmin != "" && !strings.HasPrefix(d.majmin, "0:") && d.majmin != devOf(st) {
+	if d.volume != "" && !strings.HasPrefix(d.volume, "0:") && d.volume != volumeOf(d.Dir, st) {
 		return nil, errGone
 	}
 	return geist.Open(d.Dir)
 }
 
 var errGone = errors.New("the drive has been unplugged")
-
-func devOf(st os.FileInfo) string {
-	n := uint64(st.Sys().(*syscall.Stat_t).Dev)
-	major := n>>8&0xfff | n>>32&^0xfff
-	minor := n&0xff | n>>12&^0xff
-	return fmt.Sprintf("%d:%d", major, minor)
-}
 
 func hash(parts ...string) string {
 	h := sha256.New()
@@ -117,19 +109,7 @@ func describe(dev string) (d Drive, ok bool) {
 	if card {
 		d.Kind = "Memory card"
 	}
-	// USB IDs and serial numbers don't tell Machdyne drives apart: they are
-	// shared or empty. The SCSI vendor and the size do.
-	if vendor == "Machdyne" {
-		d.Machdyne = true
-		switch {
-		case strings.HasPrefix(model, "FERRIT"):
-			d.Kind, d.FRAM = "FERRIT", true
-		case strings.HasPrefix(model, "Kaltstahl"), d.Size == 256<<10:
-			d.Kind, d.FRAM = "Kaltstahl", true
-		case model != "":
-			d.Kind = model // may hold F-RAM, EEPROM or flash: we can't tell
-		}
-	}
+	d.identify(vendor, model)
 	for _, l := range strings.Split(sysRead("/run/udev/data/b"+read(filepath.Join(real, "dev"))), "\n") {
 		if v, ok := strings.CutPrefix(l, "E:ID_FS_UUID="); ok {
 			d.UUID = v
@@ -139,6 +119,23 @@ func describe(dev string) (d Drive, ok bool) {
 		}
 	}
 	return d, usb || card || read(filepath.Join(disk, "removable")) == "1"
+}
+
+// identify recognises Machdyne's drives. USB IDs and serial numbers don't tell
+// them apart: they are shared or empty. The names and the size do.
+func (d *Drive) identify(vendor, model string) {
+	if vendor != "Machdyne" {
+		return
+	}
+	d.Machdyne = true
+	switch {
+	case strings.HasPrefix(model, "FERRIT"):
+		d.Kind, d.FRAM = "FERRIT", true
+	case strings.HasPrefix(model, "Kaltstahl"), d.Size > 200<<10 && d.Size <= 256<<10: // Windows counts without the file system's own part
+		d.Kind, d.FRAM = "Kaltstahl", true
+	case model != "":
+		d.Kind = model // may hold F-RAM, EEPROM or flash: we can't tell
+	}
 }
 
 func unescape(s string) string {
@@ -151,7 +148,15 @@ func unescape(s string) string {
 var systemDirs = regexp.MustCompile(`^/($|boot|usr|var|home$|etc|nix|snap)`)
 
 // findDrives lists every plugged-in, mounted drive. Eight at once is normal.
+// Tests simulate Linux on any system.
 func findDrives() []Drive {
+	if root != "" {
+		return mountedDrives()
+	}
+	return systemDrives()
+}
+
+func mountedDrives() []Drive {
 	f, err := os.Open(filepath.Join(root, "/proc/self/mountinfo"))
 	if err != nil {
 		return nil
@@ -183,7 +188,7 @@ func findDrives() []Drive {
 			continue
 		}
 		seen[dev] = true
-		d.Dir, d.majmin = dir, a[2]
+		d.Dir, d.volume = dir, a[2]
 		d.ID = hash(dev, dir, d.UUID)[:12]
 		d.ReadOnly = a[5] == "ro" || strings.HasPrefix(a[5], "ro,")
 		if len(b) > 2 && strings.HasPrefix(b[2], "ro") {
@@ -229,11 +234,10 @@ func folderDrive(dir string) Drive {
 func hereDir() string { return dataDir() }
 
 func (d *Drive) measure() {
-	var st syscall.Statfs_t
-	if syscall.Statfs(d.Dir, &st) == nil {
-		d.Free = int64(st.Bavail) * int64(st.Bsize)
-		if d.Dev != "" && int64(st.Blocks) > 0 {
-			d.Size = int64(st.Blocks) * int64(st.Bsize)
+	if free, size, ok := diskSpace(d.Dir); ok {
+		d.Free = free
+		if d.Dev != "" && size > 0 {
+			d.Size = size
 		}
 	}
 }

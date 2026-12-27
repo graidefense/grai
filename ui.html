@@ -390,7 +390,7 @@ async function prefs(tab, said) {
       part("Get a model", ...S.suggest.map(x => el("div", { className: "offer" }, el("strong", { textContent: x.name + ", " + x.gb + " GB" }),
           el("small", { textContent: x.about + (x.best ? ". Suits this computer." : "") }), btn("Download", get(x.name)))),
         el("p", { className: "hint", textContent: "Or any other. Agents need a model that can call tools, or they can't remember." }), el("div", { className: "row" }, f, btn("Download it", () => get(f.value.trim())())));
-      const kind = el("select", {}, ...[["vulkan", "Vulkan: AMD, Intel and NVIDIA"], ["cuda", "CUDA: NVIDIA"], ["rocm", "ROCm: AMD"], ["cpu", "Processor only"]].map(([value, textContent]) => el("option", { value, textContent })));
+      const kind = el("select", {}, ...[["vulkan", "Vulkan: AMD, Intel and NVIDIA"], ["cuda", "CUDA: NVIDIA"], ["rocm", "ROCm: AMD"], ["cpu", "Processor only"], ["metal", "For Macs"]].filter(k => S.engines.includes(k[0])).map(([value, textContent]) => el("option", { value, textContent })));
       kind.setAttribute("aria-label", "Kind of engine");
       part("Engine", el("p", { textContent: (S.engine ? "llama.cpp is installed. " : "llama.cpp isn't installed yet. ") + "Downloading again brings the newest version." }),
         el("div", { className: "row" }, kind, btn(S.engine ? "Update" : "Download", async () => { try { await api("engine", { name: kind.value }); s.close(); } catch (e) { say(e.message, true); } })));

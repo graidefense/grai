@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"graidefense.com/grai/geist"
@@ -63,6 +63,9 @@ var sandboxCheck struct {
 // sandbox says why commands can't be run here, or nothing if they can. It
 // finds out by trying.
 func sandbox() string {
+	if runtime.GOOS != "linux" {
+		return "Commands work only on Linux for now, because the sandbox is made by the Linux kernel."
+	}
 	c := &sandboxCheck
 	c.Lock()
 	defer c.Unlock()
@@ -146,9 +149,8 @@ func (a *App) run(ctx context.Context, id, command string) (string, error) {
 		return "", err
 	}
 	w.Close()
-	var st syscall.Statfs_t
-	if syscall.Statfs(workDir(id), &st) == nil {
-		maxFile = min(maxFile, int64(st.Bavail)*int64(st.Bsize)/4)
+	if free, _, ok := diskSpace(workDir(id)); ok {
+		maxFile = min(maxFile, free/4)
 	}
 	err = a.with(id, func(x AgentInfo, ag *geist.Agent) error {
 		if fingerprint(ag) != x.print {
@@ -183,7 +185,7 @@ func (a *App) run(ctx context.Context, id, command string) (string, error) {
 	var out capped
 	c := exec.CommandContext(ctx, "bwrap", args...)
 	c.Stdout, c.Stderr, c.Env = &out, &out, []string{"PATH=/usr/bin:/bin"}
-	c.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	child(c)
 	c.WaitDelay = 2 * time.Second
 	err = c.Run()
 	a.emit(Event{Type: "state"}) // there may be new files

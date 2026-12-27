@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 	"time"
 	"unicode"
 
@@ -130,7 +129,7 @@ func (a *App) addFile(id, name string, size int64, r io.Reader) (FileInfo, error
 	if err == nil && size >= 0 && n != size {
 		err = errors.New("the file didn't arrive completely")
 	}
-	if errors.Is(err, syscall.ENOSPC) {
+	if geist.IsFull(err) {
 		err = errors.New("there isn't enough space on this computer")
 	}
 	if err != nil {
@@ -204,7 +203,7 @@ func (s *server) download(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The file is gone.", 404)
 		return
 	}
-	f, err := d.OpenFile(t[1], os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	f, err := d.OpenFile(t[1], os.O_RDONLY|noFollow, 0)
 	if err != nil {
 		http.Error(w, "The file can't be read.", 404)
 		return

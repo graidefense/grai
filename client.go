@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -109,7 +108,7 @@ func connect() (Client, error) {
 		return c, err
 	}
 	cmd := exec.Command(self, "serve")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return c, err
 	}

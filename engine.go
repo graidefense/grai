@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bufio"
 	"bytes"
 	"compress/gzip"
@@ -16,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -23,7 +25,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -57,7 +58,7 @@ func engineBin() string {
 	if p := os.Getenv("GRAI_ENGINE"); p != "" {
 		return p
 	}
-	p := filepath.Join(engineDir(), "llama-server")
+	p := filepath.Join(engineDir(), "llama-server"+exe)
 	if _, err := os.Stat(p); err == nil {
 		return p
 	}
@@ -92,7 +93,7 @@ func parseGPUs(s string) (out []GPU) {
 func engineCmd(ctx context.Context, bin string, args ...string) *exec.Cmd {
 	c := exec.CommandContext(ctx, bin, args...)
 	c.Env = append(os.Environ(), "LD_LIBRARY_PATH="+filepath.Dir(bin)+":"+os.Getenv("LD_LIBRARY_PATH"))
-	c.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	child(c)
 	return c
 }
 
@@ -454,13 +455,33 @@ type asset struct {
 
 var releasesURL = "https://api.github.com/repos/ggml-org/llama.cpp/releases"
 
-var variants = []string{"vulkan", "cuda", "rocm", "cpu"}
+// variants are the kinds of engine that llama.cpp builds for this system. The
+// first is the default.
+var variants = variantsFor(runtime.GOOS)
+
+func variantsFor(system string) []string {
+	if system == "darwin" {
+		return []string{"metal"}
+	}
+	return []string{"vulkan", "cuda", "rocm", "cpu"}
+}
 
 // pickAssets finds the files for one variant. Vulkan is the default: one small
-// build that works with AMD, Intel and NVIDIA cards.
-func pickAssets(as []asset, variant, arch string, driver int) []asset {
+// build that works with AMD, Intel and NVIDIA cards. On a Mac there is one
+// build for everything.
+func pickAssets(as []asset, system, variant, arch string, driver int) []asset {
 	mid := map[string]string{"cpu": "", "vulkan": "vulkan-", "cuda": `cuda-([\d.]+)-`, "rocm": `rocm-([\d.]+)-`}[variant]
-	re := regexp.MustCompile(`^llama-b\d+-bin-ubuntu-` + mid + arch + `\.tar\.gz$`)
+	at, end := "ubuntu-", `\.tar\.gz`
+	switch system {
+	case "darwin":
+		at, mid = "macos-", ""
+	case "windows":
+		at, end = "win-", `\.zip`
+		if variant == "cpu" {
+			mid = "cpu-"
+		}
+	}
+	re := regexp.MustCompile(`^llama-b\d+-bin-` + at + mid + arch + end + `$`)
 	type hit struct {
 		a asset
 		v float64
@@ -486,15 +507,23 @@ func pickAssets(as []asset, variant, arch string, driver int) []asset {
 	sort.Slice(hits, func(i, j int) bool { return hits[i].v > hits[j].v })
 	out := []asset{hits[0].a}
 	for _, a := range as {
-		if a.Name == "cudart-"+out[0].Name {
+		if a.Name == "cudart-"+buildRe.ReplaceAllString(out[0].Name, "-") || a.Name == "cudart-"+out[0].Name { // Windows leaves the build out
 			out = append(out, a)
 		}
 	}
 	return out
 }
 
+var buildRe = regexp.MustCompile(`-b\d+-`)
+
 func nvidiaDriver() int {
 	b, _ := os.ReadFile("/proc/driver/nvidia/version")
+	if runtime.GOOS == "windows" {
+		c := exec.Command("nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader")
+		child(c)
+		b, _ = c.Output()
+		b = append([]byte(" "), b...)
+	}
 	if m := regexp.MustCompile(`\s(\d{3})\.\d+`).FindSubmatch(b); m != nil {
 		n, _ := strconv.Atoi(string(m[1]))
 		return n
@@ -531,9 +560,11 @@ func findReleases(ctx context.Context) ([]release, error) {
 	return append([]release{build, stable}, recent...), err
 }
 
-func getEngine(ctx context.Context, variant string, progress func(done, total int64)) (string, error) {
+// getEngine downloads the engine. It calls ready when the new one is about to
+// take the place of the old one, because Windows can't move a running program.
+func getEngine(ctx context.Context, variant string, progress func(done, total int64), ready func()) (string, error) {
 	if variant == "" {
-		variant = "vulkan"
+		variant = variants[0]
 	}
 	arch := map[string]string{"amd64": "x64", "arm64": "arm64"}[runtime.GOARCH]
 	if arch == "" {
@@ -544,7 +575,7 @@ func getEngine(ctx context.Context, variant string, progress func(done, total in
 		return "", err
 	}
 	for _, r := range rels {
-		as := pickAssets(r.Assets, variant, arch, nvidiaDriver())
+		as := pickAssets(r.Assets, runtime.GOOS, variant, arch, nvidiaDriver())
 		if as == nil {
 			continue
 		}
@@ -572,19 +603,20 @@ func getEngine(ctx context.Context, variant string, progress func(done, total in
 			if err := download(ctx, a.URL, file, sum, func(n int64) { progress(done+n, total) }); err != nil {
 				return "", err
 			}
-			if err := untar(file, filepath.Join(tmp, "new")); err != nil {
+			if err := unpack(file, filepath.Join(tmp, "new")); err != nil {
 				return "", err
 			}
 			os.Remove(file)
 			done += a.Size
 		}
-		bin := filepath.Join(tmp, "new", "llama-server")
+		bin := filepath.Join(tmp, "new", "llama-server"+exe)
 		if out, err := engineCmd(ctx, bin, "--version").CombinedOutput(); err != nil {
 			t := &tail{b: out}
 			return "", fmt.Errorf("the downloaded engine doesn't run on this system: %v %s", err, t.reason())
 		}
 		os.WriteFile(filepath.Join(tmp, "new", "VERSION"), []byte(r.Tag+" "+variant+"\n"), 0o644)
 		old := filepath.Join(tmp, "old")
+		ready()
 		os.Rename(engineDir(), old)
 		if err := os.Rename(filepath.Join(tmp, "new"), engineDir()); err != nil {
 			os.Rename(old, engineDir())
@@ -593,6 +625,38 @@ func getEngine(ctx context.Context, variant string, progress func(done, total in
 		return r.Tag + " (" + variant + ")", nil
 	}
 	return "", fmt.Errorf("no recent llama.cpp release has a %s build for this computer", variant)
+}
+
+// unpack puts every file of an archive into one flat folder.
+func unpack(file, dest string) error {
+	z, err := zip.OpenReader(file)
+	if err != nil {
+		return untar(file, dest)
+	}
+	defer z.Close()
+	os.MkdirAll(dest, 0o755)
+	for _, f := range z.File {
+		name := path.Base(strings.ReplaceAll(f.Name, `\`, "/"))
+		if f.FileInfo().IsDir() || !f.Mode().IsRegular() || name == "." || name == ".." || name == "/" {
+			continue
+		}
+		r, err := f.Open()
+		if err != nil {
+			return err
+		}
+		w, err := os.Create(filepath.Join(dest, name))
+		if err == nil {
+			_, err = io.Copy(w, r)
+			if e := w.Close(); err == nil {
+				err = e
+			}
+		}
+		r.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // untar puts every file of the archive into one flat folder.

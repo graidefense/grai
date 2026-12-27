@@ -396,15 +396,18 @@ func edit(c Client, a AgentInfo) error {
 		return err
 	}
 	editor := os.Getenv("VISUAL")
-	for _, e := range []string{os.Getenv("EDITOR"), "nano", "vi"} {
-		if _, err := exec.LookPath(e); editor == "" && (e == os.Getenv("EDITOR") && e != "" || err == nil) {
+	if editor == "" {
+		editor = os.Getenv("EDITOR")
+	}
+	for _, e := range editors {
+		if _, err := exec.LookPath(e); editor == "" && err == nil {
 			editor = e
 		}
 	}
 	if editor == "" {
 		return bad("no editor found. Set one, for example: export EDITOR=nano")
 	}
-	cmd := exec.Command("sh", "-c", editor+` "$1"`, "sh", file) // EDITOR may hold options
+	cmd := editorCommand(editor, file)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	err = cmd.Run()
 	after, rerr := os.ReadFile(file)

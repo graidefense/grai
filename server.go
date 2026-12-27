@@ -150,7 +150,8 @@ type View struct {
 	Default  string            `json:"default"` // the model used without an agent
 	GPUs     []GPU             `json:"gpus"`
 	Engine   bool              `json:"engine"`
-	Ollama   bool              `json:"ollama"` // Ollama is running and can run its own models
+	Engines  []string          `json:"engines"` // the kinds there are for this system
+	Ollama   bool              `json:"ollama"`  // Ollama is running and can run its own models
 	OnCPU    bool              `json:"on_cpu"`
 	Pending  []Pending         `json:"pending"`
 	Opening  []*Opening        `json:"opening"`
@@ -167,7 +168,7 @@ func (a *App) view() View {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	v := View{Name: a.cfg.Name, Version: version, Models: a.models, GPUs: a.gpus, Engine: engine, Ollama: a.ollamaUp,
-		Suggest: suggestions(a.gpus), Pending: a.pending, Thinking: a.cfg.Thinking,
+		Engines: variants, Suggest: suggestions(a.gpus), Pending: a.pending, Thinking: a.cfg.Thinking,
 		Agents: []AgentInfo{}, Drives: []Drive{}, Jobs: []Event{}, Running: []string{}, Queued: map[string]string{}}
 	v.OnCPU = a.engine.onCPU
 	// Empty lists, not null: the window counts on them.
@@ -342,7 +343,7 @@ func (s *server) api() http.Handler {
 			return nil, fmt.Errorf("choose one of: %s", strings.Join(variants, ", "))
 		}
 		return nil, a.job("engine", "Downloading the engine (llama.cpp)", func(p func(int64, int64)) (string, error) {
-			return getEngine(context.Background(), q.Name, p)
+			return getEngine(context.Background(), q.Name, p, a.engine.Stop)
 		})
 	})
 	post("reload", func(q Request) (any, error) { a.reloadModels(); return nil, nil })
@@ -353,7 +354,7 @@ func (s *server) api() http.Handler {
 	})
 	post("link", func(q Request) (any, error) { return nil, a.win.link(q.Name) })
 	post("quit", func(q Request) (any, error) {
-		go func() { time.Sleep(100 * time.Millisecond); syscall.Kill(os.Getpid(), syscall.SIGTERM) }()
+		go func() { time.Sleep(100 * time.Millisecond); quitOnce.Do(func() { close(quit) }) }()
 		return nil, nil
 	})
 	return mux
@@ -399,6 +400,12 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// quit ends the background process.
+var (
+	quit     = make(chan struct{})
+	quitOnce sync.Once
+)
+
 // serve is the background process. There is one for each user.
 func serve() error {
 	lock, err := os.OpenFile(runtimeFile()+".lock", os.O_CREATE|os.O_RDWR, 0o600)
@@ -406,7 +413,7 @@ func serve() error {
 		return err
 	}
 	defer lock.Close()
-	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+	if !lockAlone(lock) {
 		return bad("grai is already running")
 	}
 	app, err := newApp()
@@ -436,7 +443,11 @@ func serve() error {
 	go app.watch(ctx)
 	srv := &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(l)
-	<-ctx.Done()
+	select {
+	case <-ctx.Done():
+	case <-quit:
+		cancel()
+	}
 	srv.Close()
 	app.win.close()
 	app.engine.Stop()

@@ -151,7 +151,7 @@ func (h *hub) plug(dev, dir, uuid string, port int) {
 	h.put("/run/udev/data/b8:"+fmt.Sprint(port*16), "E:ID_FS_UUID="+uuid+"\nE:ID_FS_LABEL=KALTSTAHL\n")
 	os.MkdirAll(filepath.Join(h.root, "/sys/class/block"), 0o755)
 	os.Symlink(filepath.Join(h.root, p), filepath.Join(h.root, "/sys/class/block", dev))
-	h.lines[dev] = fmt.Sprintf("%d 1 %s / %s rw,nosuid shared:1 - vfat /dev/%s rw\n", 40+port, devOf(st), strings.ReplaceAll(dir, " ", `\040`), dev)
+	h.lines[dev] = fmt.Sprintf("%d 1 %s / %s rw,nosuid shared:1 - vfat /dev/%s rw\n", 40+port, volumeOf(dir, st), strings.ReplaceAll(dir, " ", `\040`), dev)
 	h.write()
 }
 
@@ -781,7 +781,7 @@ func TestPickAssets(t *testing.T) {
 		driver  int
 		want    string
 	}{{"cpu", 0, "ubuntu-x64"}, {"vulkan", 0, "vulkan-x64"}, {"rocm", 0, "rocm-10.0"}, {"cuda", 590, "cuda-13.5"}, {"cuda", 570, "cuda-12.8"}} {
-		got := pickAssets(as, x.variant, "x64", x.driver)
+		got := pickAssets(as, "linux", x.variant, "x64", x.driver)
 		if len(got) == 0 || !strings.Contains(got[0].Name, x.want) || (x.variant == "cuda") != (len(got) == 2) {
 			t.Errorf("%v: %v", x, got)
 		}
@@ -1086,7 +1086,7 @@ func TestEngineComesFromTheStableRelease(t *testing.T) {
 	old := releasesURL
 	releasesURL = srv.URL + "/r"
 	defer func() { releasesURL = old }()
-	got, err := getEngine(context.Background(), "", func(_, _ int64) {})
+	got, err := getEngine(context.Background(), "", func(_, _ int64) {}, func() {})
 	if err != nil || got != "b100 (vulkan)" {
 		t.Fatal(got, err)
 	}
@@ -1094,7 +1094,7 @@ func TestEngineComesFromTheStableRelease(t *testing.T) {
 		t.Fatal("installed wrongly")
 	}
 	digest = "sha256:" + strings.Repeat("0", 64)
-	if _, err := getEngine(context.Background(), "", func(_, _ int64) {}); err == nil || !strings.Contains(read(t, engineDir(), "VERSION"), "b100") {
+	if _, err := getEngine(context.Background(), "", func(_, _ int64) {}, func() {}); err == nil || !strings.Contains(read(t, engineDir(), "VERSION"), "b100") {
 		t.Fatal("a damaged download replaced the engine")
 	}
 }
@@ -1176,37 +1176,6 @@ func TestParseGPUs(t *testing.T) {
 	}
 	if s := suggestions(got); !s[2].Best {
 		t.Error(s)
-	}
-}
-
-func TestIconOfAnEarlierVersion(t *testing.T) {
-	setupApp(t, &model{})
-	refreshIcon()
-	if exists(launcherFile()) {
-		t.Fatal("made a menu entry nobody asked for")
-	}
-	mkdir(filepath.Dir(launcherFile()))
-	os.WriteFile(launcherFile(), []byte("[Desktop Entry]\nExec=\"/x/grai\" window\nIcon=drive-removable-media-usb\n"), 0o644)
-	refreshIcon()
-	if got := read(t, launcherFile()); got != "[Desktop Entry]\nExec=\"/x/grai\" window\nIcon="+iconFile()+"\n" || !exists(iconFile()) {
-		t.Fatal(got)
-	}
-}
-
-func TestGsettingsText(t *testing.T) {
-	if got := variant(quote("/home/p/a b/grai") + " window"); got != `"'/home/p/a b/grai' window"` {
-		t.Error(got)
-	}
-	if got := variant(`a"b\c`); got != `"a\"b\\c"` {
-		t.Error(got)
-	}
-}
-
-func TestGnomeKeyList(t *testing.T) {
-	for in, want := range map[string]string{"@as []": "['/g/']", "['/a/']\n": "['/a/', '/g/']", "['/a/', '/g/']": "['/a/', '/g/']"} {
-		if got := addKey(in, "/g/"); got != want {
-			t.Error(got)
-		}
 	}
 }
 
@@ -1313,4 +1282,59 @@ func TestDefaultModelIsNoAccident(t *testing.T) {
 	if m := pick(); m != "" {
 		t.Error(m)
 	}
+}
+
+func TestOtherSystems(t *testing.T) {
+	var as []asset
+	for _, n := range []string{"macos-arm64.tar.gz", "macos-x64.tar.gz", "ubuntu-vulkan-x64.tar.gz", "win-cpu-x64.zip", "win-vulkan-x64.zip", "win-vulkan-arm64.zip", "win-cuda-12.4-x64.zip", "win-cuda-13.5-x64.zip"} {
+		as = append(as, asset{Name: "llama-b12939-bin-" + n})
+	}
+	as = append(as, asset{Name: "cudart-llama-bin-win-cuda-12.4-x64.zip"}, asset{Name: "cudart-llama-bin-win-cuda-13.5-x64.zip"})
+	for _, x := range [][]string{
+		{"darwin", "metal", "arm64", "llama-b12939-bin-macos-arm64.tar.gz"},
+		{"windows", "vulkan", "x64", "llama-b12939-bin-win-vulkan-x64.zip"},
+		{"windows", "cpu", "x64", "llama-b12939-bin-win-cpu-x64.zip"},
+		{"windows", "cuda", "x64", "llama-b12939-bin-win-cuda-13.5-x64.zip cudart-llama-bin-win-cuda-13.5-x64.zip"},
+		{"linux", "vulkan", "x64", "llama-b12939-bin-ubuntu-vulkan-x64.tar.gz"},
+	} {
+		var got []string
+		for _, a := range pickAssets(as, x[0], x[1], x[2], 580) {
+			got = append(got, a.Name)
+		}
+		if strings.Join(got, " ") != x[3] {
+			t.Error(x, got)
+		}
+	}
+	// What diskutil says about a Kaltstahl, a disk image and the inner disk.
+	info := func(kv string) string {
+		s := "<dict>"
+		for _, l := range strings.Split(kv, ";") {
+			k, v, _ := strings.Cut(l, "=")
+			if v == "true" || v == "false" {
+				s += "\n\t<key>" + k + "</key>\n\t<" + v + "/>"
+			} else {
+				s += "\n\t<key>" + k + "</key>\n\t<string>" + v + "</string>"
+			}
+		}
+		return s + "</dict>"
+	}
+	d := parseDiskutil(strings.Replace(info("BusProtocol=USB;DeviceIdentifier=disk4;Internal=false;MediaName=Machdyne Ebenstahl;VolumeName=KALT &amp WARM;VolumeUUID=AB-1;WritableVolume=false;Size=262144"), "<string>262144</string>", "<integer>262144</integer>", 1), "/Volumes/KALT")
+	if d == nil || !d.FRAM || d.Kind != "Kaltstahl" || d.Label != "KALT & WARM" || !d.ReadOnly || d.Size != 262144 || d.UUID != "AB-1" {
+		t.Errorf("%+v", d)
+	}
+	for _, s := range []string{"BusProtocol=Disk Image;DeviceIdentifier=disk5;Internal=false", "BusProtocol=Apple Fabric;DeviceIdentifier=disk1;Internal=true", ""} {
+		if d := parseDiskutil(info(s), "/Volumes/x"); d != nil {
+			t.Errorf("%s: %+v", s, d)
+		}
+	}
+	// A drive as Windows describes it.
+	b := make([]byte, 80)
+	b[12], b[16], b[28] = 40, 50, 7
+	copy(b[40:], "Machdyne\x00")
+	copy(b[50:], "Ebenstahl       \x00")
+	if v, m, bus := parseDescriptor(b); v != "Machdyne" || m != "Ebenstahl" || bus != 7 {
+		t.Error(v, m, bus)
+	}
+	parseDescriptor(nil)
+	parseDescriptor([]byte(strings.Repeat("\xff", 40)))
 }

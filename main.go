@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-var version = "0.9.1"
+var version = "0.9.2"
 
 const usage = `grai: talk to your agents
 
@@ -21,6 +21,7 @@ const usage = `grai: talk to your agents
   grai window                   open or close the window (this is what a hotkey runs)
   grai say TEXT                 ask one thing and print the answer
   grai setup                    engine, model, hotkey and start at login
+  grai install                  put this program in its place, or update it
 
 Agents. Each has one home: this computer or a drive.
   grai agents                   list them, and where they live
@@ -84,7 +85,9 @@ func run(cmd string, args []string) error {
 			return c.post("quit", Request{}, nil)
 		}
 		return nil
-	case "", "window", "setup", "say", "new", "agents", "folder", "models", "get", "engine",
+	case "install":
+		return installSelf()
+	case "", "window", "start", "setup", "say", "new", "agents", "folder", "models", "get", "engine",
 		"move", "copy", "edit", "give", "files", "backup", "backups", "restore", "remove", "allow", "deny", "access":
 	default:
 		return fmt.Errorf("there is no command %q. Try: grai help", cmd)
@@ -99,6 +102,8 @@ func run(cmd string, args []string) error {
 		return chat(c)
 	case "window":
 		return c.post("window", Request{Env: desktopEnv()}, nil)
+	case "start":
+		return nil // connecting has started it
 	case "setup":
 		return setup(c)
 	case "say":
@@ -187,18 +192,43 @@ func yes(in *bufio.Reader, q string) bool {
 	return err == nil && (s == "" || strings.HasPrefix(s, "y") || strings.HasPrefix(s, "j"))
 }
 
+// installSelf puts this program in its place and ends the older one.
+func installSelf() error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	to := installedAt()
+	if a, err := os.Stat(self); err == nil {
+		if b, err := os.Stat(to); err == nil && os.SameFile(a, b) {
+			return bad("this is the installed grai already. Run it from the folder of the new version, for example: ./grai/grai install")
+		}
+	}
+	if to, err = install(self); err != nil {
+		return err
+	}
+	if c, ok := running(); ok {
+		c.post("quit", Request{}, nil)
+	}
+	fmt.Println("Installed grai", version, "as", to)
+	if !inPath(to) {
+		fmt.Println("Your terminal doesn't look there yet. A new terminal, or logging in again, often fixes that.")
+	}
+	return nil
+}
+
 func setup(c Client) error {
 	in := bufio.NewReader(os.Stdin)
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	if !inPath(self) && yes(in, "Copy grai to ~/.local/bin, so that it stays in one place?") {
+	if !inPath(self) && yes(in, "Copy grai to "+installPlace+", so that it stays in one place?") {
 		if self, err = install(self); err != nil {
 			return err
 		}
 		if !inPath(self) {
-			fmt.Println("Your shell doesn't look in ~/.local/bin yet. Logging in again often fixes that.")
+			fmt.Println("Your terminal doesn't look in " + installPlace + " yet. A new terminal, or logging in again, often fixes that.")
 		}
 	}
 	v, err := settled(c)
@@ -231,7 +261,7 @@ func setup(c Client) error {
 	} else {
 		fmt.Printf("Models found: %d. See them with: grai models\n", len(v.Models))
 	}
-	if len(desktopEnv()) > 0 {
+	if len(desktopEnv()) > 0 || hasDesktop(nil) {
 		if gnome() {
 			if yes(in, "Use Super+G to open and close the window?") {
 				if err := setHotkey(self); err != nil {
