@@ -33,7 +33,8 @@ jobs:
       - run: make test
 
   # macOS and Windows are new. If one of them fails, the release goes out
-  # without it.
+  # without it. If only the runner was missing, use "Re-run failed jobs" on the
+  # page of that run: its programs are then added to the same release.
   macos:
     runs-on: macos-latest
     steps:
@@ -86,4 +87,8 @@ jobs:
             echo
             echo "Linux is the main system. The programs for macOS and Windows are new and little tested. How to install: see the README."
           } > notes.md
-          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "grai ${TAG#v}" --notes-file notes.md --latest
+          if gh release view "$TAG" >/dev/null 2>&1; then # a second try, for what was missing
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "grai ${TAG#v}" --notes-file notes.md --latest
+          fi
