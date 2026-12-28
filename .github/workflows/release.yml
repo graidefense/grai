@@ -32,11 +32,13 @@ jobs:
       - run: sudo apt-get install -y --no-install-recommends bubblewrap
       - run: make test
 
-  # macOS and Windows are new. If one of them fails, the release goes out
-  # without it. If only the runner was missing, use "Re-run failed jobs" on the
-  # page of that run: its programs are then added to the same release.
+  # macOS and Windows are new. If the tests fail on one of them, the release
+  # goes out without it. GitHub is often short of Macs, above all of those with
+  # Apple chips, so this asks for an Intel one. If there is none at all, the
+  # programs are published anyway, and the release says that they are untested.
+  # "Re-run failed jobs" on the page of that run tries the tests again.
   macos:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -65,6 +67,7 @@ jobs:
     concurrency: release
     permissions:
       contents: write
+      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.version.outputs.tag }}
@@ -76,19 +79,31 @@ jobs:
       - name: Build
         run: |
           p="linux/amd64 linux/arm64"
-          [ "${{ needs.macos.result }}" = success ] && p="$p darwin/arm64 darwin/amd64"
-          [ "${{ needs.windows.result }}" = success ] && p="$p windows/amd64 windows/arm64"
+          mac="${{ needs.macos.result }}"
+          if [ "$mac" != success ]; then # did the tests fail, or was there no Mac to run them?
+            steps=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest" --jq '.jobs[] | select(.name == "macos") | .steps | length')
+            if [ "$steps" = 0 ]; then mac=untested; fi
+          fi
+          echo "MAC=$mac" >> "$GITHUB_ENV"
+          if [ "$mac" = success ] || [ "$mac" = untested ]; then p="$p darwin/arm64 darwin/amd64"; fi
+          if [ "${{ needs.windows.result }}" = success ]; then p="$p windows/amd64 windows/arm64"; fi
           make dist PLATFORMS="$p"
       - name: Publish
         run: |
+          untested="GitHub had no free Mac, so the macOS programs of this version were built but not tested."
           last=$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)
           {
             if [ -n "$last" ]; then git log --reverse --format='- %s' "$last..HEAD"; else echo "The first release."; fi
             echo
             echo "Linux is the main system. The programs for macOS and Windows are new and little tested. How to install: see the README."
+            if [ "$MAC" = untested ]; then echo; echo "$untested"; fi
           } > notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then # a second try, for what was missing
             gh release upload "$TAG" dist/* --clobber
+            if [ "$MAC" = success ]; then
+              gh release view "$TAG" --json body --jq .body | { grep -vxF "$untested" || true; } > notes.md
+              gh release edit "$TAG" --notes-file notes.md
+            fi
           else
             gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "grai ${TAG#v}" --notes-file notes.md --latest
           fi
