@@ -99,7 +99,7 @@ func (a *App) sharedText(id string) string {
 			break
 		}
 		a.with(x.ID, func(_ AgentInfo, ag *geist.Agent) error {
-			s += "\n" + names[x.ID] + ": " + strings.Join(append([]string{"memory.txt"}, ag.MemFiles()...), ", ")
+			s += "\n" + names[x.ID] + ": " + strings.Join(append([]string{"memory.txt"}, listed(ag.MemFiles())...), ", ")
 			return nil
 		})
 	}
@@ -120,7 +120,7 @@ func (a *App) readOther(id, who, file string) string {
 	}
 	title := ""
 	if n == 1 {
-		title = target.Title
+		title, who = target.Title, a.handle(target)
 	}
 	a.mu.Unlock()
 	if n > 1 {
@@ -137,6 +137,8 @@ func (a *App) readOther(id, who, file string) string {
 		s, err := readMem(ag, file)
 		if err == nil {
 			text = s
+		} else if errors.Is(err, geist.ErrNotText) {
+			text, err = a.notText(id, "/others/"+who+"/"+file), nil
 		}
 		return err
 	})

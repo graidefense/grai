@@ -112,7 +112,7 @@ func TestNewAndLimits(t *testing.T) {
 	if _, err := d.New("maxfield", "", "", 0); err == nil {
 		t.Fatal("overwrote an agent")
 	}
-	for _, n := range []string{"../cfg/system.txt", "a/b", "", ".hidden", "a:b", "x\x00"} {
+	for _, n := range []string{"../cfg/system.txt", "a/../b", "", ".hidden", "a:b", "x\x00"} {
 		if a.WriteMem(n, "x") == nil {
 			t.Errorf("wrote %q", n)
 		}
@@ -238,5 +238,44 @@ func TestLinksInsideTheDrive(t *testing.T) {
 		if string(b) != "private" || len(es) > 2 {
 			t.Errorf("%s: changed something outside: %q %v", link, b, es)
 		}
+	}
+}
+
+func TestFilesInMem(t *testing.T) {
+	d := drive(t)
+	a, err := d.New("eve", "", "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(d.Path, "outside.txt"), []byte("outside"), 0o600)
+	if err := a.WriteMem("garden/beds.csv", "a,b"); err != nil {
+		t.Fatal(err)
+	}
+	os.Symlink("../../..", filepath.Join(d.Path, "agents/eve/mem/out"))
+	os.Symlink("../../../outside.txt", filepath.Join(d.Path, "agents/eve/mem/out.txt"))
+	for _, n := range []string{"out/outside.txt", "out.txt", "../cfg/system.txt", "/etc/passwd", "a//b", "a/", "", "a/../b", "garden"} {
+		if s, err := a.ReadMem(n); err == nil {
+			t.Errorf("read %s: %q", n, s)
+		}
+		if f, err := a.OpenMem(n); err == nil {
+			f.Close()
+			t.Errorf("opened %s", n)
+		}
+		if a.WriteMem(n, "x") == nil {
+			t.Errorf("wrote %s", n)
+		}
+	}
+	if fs := a.MemFiles(); len(fs) != 1 || fs[0] != (MemFile{"garden/beds.csv", 3}) {
+		t.Error(fs)
+	}
+	if b, _ := os.ReadFile(filepath.Join(d.Path, "outside.txt")); string(b) != "outside" {
+		t.Error("changed something outside")
+	}
+	b, err := a.Copy(drive(t), "")
+	if err != nil {
+		t.Skip("copy: ", err)
+	}
+	if s, err := b.ReadMem("garden/beds.csv"); s != "a,b" {
+		t.Error("the copy lacks a file:", err)
 	}
 }

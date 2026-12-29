@@ -294,7 +294,7 @@ func TestSettings(t *testing.T) {
 		if v := a.settings(); err != nil || v.Work != x[2] || !strings.Contains(p.Text, x[2]) || strings.Contains(p.Text, "How to work") != (x[2] == workHelp) || v.WorkOwn == (x[2] == workHelp) {
 			t.Errorf("%q: %q %v %v", x[1], v.Work, v.WorkOwn, err)
 		}
-		if n := len(p.Tools); n != 7 || p.Tools[6].Name != "fetch_page" {
+		if n := len(p.Tools); n != 8 || p.Tools[7].Name != "fetch_page" {
 			t.Error(p.Tools)
 		}
 	}

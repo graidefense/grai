@@ -143,6 +143,11 @@ dialog h3 { margin: 0 0 6px; font-size: 16px; }
 dialog section p { margin-bottom: 8px; color: var(--soft); }
 dialog .clip { white-space: pre-wrap; max-height: 4.5em; overflow: hidden; }
 dialog .row.end { justify-content: flex-end; }
+.kept { list-style: none; margin: 0 0 10px; padding: 0; max-height: 12rem; overflow-y: auto; }
+.kept li { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
+.kept .link { overflow-wrap: anywhere; text-align: left; }
+.kept small { margin-right: auto; }
+.kept ~ button { margin-bottom: 16px; }
 dialog textarea, dialog input, dialog select { width: 100%; padding: 8px 10px; background: var(--steel); border: 1px solid var(--edge); border-radius: 3px; margin-bottom: 12px; }
 dialog label { display: block; font-weight: 600; }
 dialog .err { color: var(--straw); font-weight: 600; }
@@ -553,7 +558,7 @@ function drawFiles() {
   const some = allowed(a) ? [...[...loads].filter(l => l.agent === a.id).map(l => l.chip), ...a.files.map(f => {
     const x = el("button", { type: "button", className: "x", textContent: "×", title: "Remove " + f.name, onclick: attempt(() => api("remove-file", { agent: a.id, name: f.name })) });
     x.setAttribute("aria-label", x.title);
-    const get = btn(f.name, attempt(async () => { const l = el("a", { href: await api("file", { agent: a.id, name: f.name }), download: f.name }); document.body.append(l); l.click(); l.remove(); }), "link");
+    const get = btn(f.name, attempt(() => fetchFile(a.id, f.name)), "link");
     get.title = "Save " + f.name;
     return el("span", { className: "file" }, get, el("small", { textContent: size(f.size) }), x);
   })] : [];
@@ -582,6 +587,10 @@ function upload(file) {
     x.setRequestHeader("X-File", encodeURIComponent(file.name));
     x.send(file);
   });
+}
+async function fetchFile(agent, name, text) {
+  const l = el("a", { href: await api("file", { agent, name, text }), download: name.split("/").pop() });
+  document.body.append(l); l.click(); l.remove();
 }
 async function take(files) {
   if (!allowed(agent(cur))) return note("Choose an agent first. Files are for an agent to look into.", "bad");
@@ -844,11 +853,38 @@ const failed = (s, e) => { (s.querySelector(".err") || s.insertBefore(el("p", { 
 async function edit(name, title, help) {
   const id = cur, before = await api("read", { agent: id, name });
   sheet(s => {
-    const t = el("textarea", { value: before, rows: 14 });
+    const t = el("textarea", { value: before, rows: name === "memory" ? 10 : 14 });
     t.setAttribute("aria-label", title);
-    s.append(el("h2", { textContent: title }), el("p", { textContent: help }), t, el("div", { className: "row" },
-      btn("Save changes", async () => { try { await api("write", { agent: id, name, before, text: t.value }); s.close(); note("Changes saved.", "kept"); } catch (e) { failed(s, e); } }, "act"), btn("Cancel", () => s.close())));
+    s.append(el("h2", { textContent: title }), el("p", { textContent: help }), t, name === "memory" ? kept(s, id) : "", el("div", { className: "row" },
+      btn("Save changes", async () => { try { await api("write", { agent: id, name, before, text: t.value }); s.close(); note("Changes saved.", "kept"); } catch (e) { failed(s, e); } }, "act"), btn(name === "memory" ? "Close" : "Cancel", () => s.close())));
   });
+}
+
+/* Files of any kind that an agent keeps in its memory */
+function kept(s, id) {
+  const list = el("ul", { className: "kept" }), pick = el("input", { type: "file", multiple: true, hidden: true });
+  const show = async () => {
+    const fs = await api("kept", { agent: id });
+    list.replaceChildren(...fs.map(f => {
+      const row = el("li", {}, btn(f.name, () => fetchFile(id, f.name, "kept").catch(e => failed(s, e)), "link"), el("small", { textContent: size(f.size) }));
+      const no = btn("Delete", () => {
+        const yes = btn("Delete for good", async () => { try { await api("remove-kept", { agent: id, name: f.name }); await show(); } catch (e) { failed(s, e); } }, "act");
+        no.replaceWith(yes, btn("Keep it", show)); yes.focus();
+      });
+      row.append(no);
+      return row;
+    }));
+    if (!fs.length) list.append(el("li", {}, el("small", { textContent: "None yet. An agent can keep notes, pictures, tables and other files." })));
+  };
+  pick.onchange = async () => {
+    for (const f of [...pick.files]) try {
+      const r = await fetch("/api/upload", { method: "POST", body: f, headers: { Authorization: "Bearer " + token, "X-Agent": encodeURIComponent(id), "X-File": encodeURIComponent(f.name), "X-Keep": "1" } });
+      if (!r.ok) throw new Error(f.name + ": " + (await r.json()).error);
+    } catch (e) { failed(s, e); }
+    pick.value = ""; show();
+  };
+  show().catch(e => failed(s, e));
+  return el("div", {}, el("h3", { textContent: "Files in its memory" }), list, pick, btn("Add a file for good", () => pick.click()));
 }
 
 function about(d) {

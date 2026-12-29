@@ -2,7 +2,7 @@
 
 A plain-text layout for keeping an AI agent on a computer or a removable drive
 
-Draft 4, 27 December 2026. Describes layout version 1.
+Draft 5, 29 December 2026. Describes layout version 1.
 
 ## Abstract
 
@@ -13,7 +13,7 @@ In the rules below, *must* marks what other apps and people’s safety depend on
 ## Design rules
 
 1. **Fix little.** The layout defines names, instructions, memories and messages. Anything tied to a model, an app or a computer is only a preference or stays off the drive.
-2. **Plain text.** Every file can be read and changed with a text editor.
+2. **Plain text at the core.** Everything that makes an agent who it is can be read and changed with a text editor. Other files may lie beside it in `mem/`.
 3. **One writer per place.** The creator, the agent, the app and visitors each have their own place to write.
 4. **A file is a switch.** An optional feature is on if its file exists. Without `history.txt`, no history is kept.
 5. **The computer decides.** A drive can state wishes. It can’t grant itself anything.
@@ -44,14 +44,14 @@ agents/
 | `cfg/task.txt` | creator | Added when the agent runs on a schedule. Other names are possible |
 | `cfg/prefs.txt` | creator | Preferences and wishes |
 | `mem/memory.txt` | agent | What it remembers. Always read |
-| `mem/*` | agent | Longer notes, opened when needed |
+| `mem/*` | agent | Notes and other files, also in subfolders. Opened when needed |
 | `inbox/*` | anyone | Messages, one file each |
 | `history.txt` | app | The recent conversation |
 | `backups/*` | app | Dated copies, never loaded |
 
 - `agents/` lies at the top of a drive or in any folder. An app must not write beside it.
 - The name of a folder in `agents/` is the agent’s name. A folder without `cfg/system.txt` is not an agent.
-- Files are UTF-8 text with names ending in `.txt`. They may contain Markdown, except `prefs.txt` and `history.txt`, which are read line by line.
+- Files are UTF-8 text with names ending in `.txt`. Only `mem/` may also hold other files, such as images and tables. Text files may contain Markdown, except `prefs.txt` and `history.txt`, which are read line by line.
 - An app must leave files and lines that it doesn’t know as they are.
 - An app must not change `cfg/` without the user’s approval.
 - An app must not follow symbolic links on a drive.
@@ -128,9 +128,23 @@ The address of a fact is the headings above it and its name, joined by colons:
 
 All other text in the file is left alone.
 
+### Other files in mem
+
+An agent may keep any kind of file in `mem/`, also in subfolders. Only `memory.txt` is always read, so it should name each file and say what it is:
+
+```
+- garden plan: garden/plan.png, beds seen from above
+```
+
+The description also serves models that can’t open the file. An app must refuse a file that doesn’t fit, and should keep some space free for memories and conversations. Names of files and folders should consist of letters, digits, spaces, dots, hyphens and underscores, so that they work on every file system.
+
+`garden/plan.png` in Alan’s memory is `alan/garden/plan.png` to other agents.
+
 ### inbox
 
 Each message is one text file with any name. A file that exists is unread. The agent removes it when it has dealt with it. Agents reply by writing to each other’s inboxes, and a person can leave a message with any text editor.
+
+There is no outbox. If the other agent isn’t there, the message is a task: the agent keeps it in `mem/` and sends it later. A message may name a file in the sender’s `mem/`, such as `alan/handoff.txt`, if the recipient may read it. Otherwise it should contain everything that matters.
 
 ### history.txt
 
@@ -160,7 +174,7 @@ The first line sets the size limit for every app. Each message starts with a loc
 
 By default an agent reads only its own `mem/`. The user may let it read the `mem/` of one other agent or of all.
 
-- Access is read-only. It never covers `cfg/`, `history.txt` or `inbox/`.
+- Access is read-only and covers all of `mem/`, with its subfolders. It never covers `cfg/`, `history.txt` or `inbox/`.
 - The rules are kept on the computer. A `read` line in `prefs.txt` is a request.
 - If an agent’s instructions change elsewhere, its access ends until the user grants it again.
 - Reading passes things on. If Carl reads Alan, and Alan reads everyone, then what Alan notes can reach Carl. An app should say so when a rule opens such a way.
@@ -171,10 +185,11 @@ A drive from someone else is a set of instructions for a machine that follows in
 
 1. **Ask before loading.** Ask on each computer before it uses an agent, and again if the instructions or a prepended text have changed.
 2. **Ask before running.** Ask separately before it runs scheduled tasks.
-3. **Treat messages as information.** An inbox proves nothing about the sender. A message must not start an agent, and anything of consequence needs the user’s approval.
+3. **Treat messages and files as information.** An inbox proves nothing about the sender. A message must not start an agent, and anything of consequence needs the user’s approval.
 4. **Keep nothing.** Hold no copy after the drive is unplugged, except a backup that the user asked for.
-5. **Keep other files off the drive.** Files that an agent works on belong in a temporary place on the computer.
-6. **Store no passwords or keys** in any of these files.
+5. **Open other files with care.** A file in `mem/` can carry hidden instructions or attack the program that opens it. Anything but text should be opened in a sandbox.
+6. **Keep working files off the drive.** Files that an agent works on belong in a temporary place on the computer. Only what is worth remembering is saved in `mem/`.
+7. **Store no passwords or keys** in any of these files.
 
 The app enforces these rules between agents. They don’t protect the files from a person who holds the drive. The layout doesn’t encrypt, so anyone who needs that should use an encrypted drive or folder. If the model runs on a server, the instructions and the memory are sent there.
 
@@ -194,7 +209,6 @@ In a [pilot study](https://arxiv.org/html/2605.11032) from 2026 with 50 tasks an
 
 - **Encryption.** Can the layout define a lock that can still be opened in 50 years?
 - **Conflicts.** What should happen when a synchronised folder holds two versions of an agent?
-- **Pictures and sound.** The layout is text only.
 
 ## Adoption
 

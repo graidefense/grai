@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-var version = "0.9.7"
+var version = "0.9.8"
 
 const usage = `grai: talk to your agents
 
@@ -34,7 +34,8 @@ Agents. Each has one home: this computer or a drive.
   grai restore NAME [DATE] [PLACE]   where it lives now, unless you say where
   grai remove NAME              delete one
   grai give NAME FILE           copy a file to an agent that may run commands
-  grai files NAME               list its files; they are temporary
+  grai keep NAME FILE           add a file to its memory, for good
+  grai files NAME               list its files, kept and temporary
   grai folder PATH              use a folder like a drive
 
 Permission. Without it, an agent reads only its own memory.
@@ -88,7 +89,7 @@ func run(cmd string, args []string) error {
 	case "install":
 		return installSelf()
 	case "", "window", "start", "setup", "say", "new", "agents", "folder", "models", "get", "engine",
-		"move", "copy", "edit", "give", "files", "backup", "backups", "restore", "remove", "allow", "deny", "access":
+		"move", "copy", "edit", "give", "files", "keep", "backup", "backups", "restore", "remove", "allow", "deny", "access":
 	default:
 		return fmt.Errorf("there is no command %q. Try: grai help", cmd)
 	}
@@ -110,7 +111,7 @@ func run(cmd string, args []string) error {
 		return say(c, text)
 	case "new":
 		return newAgent(c, args)
-	case "move", "copy", "edit", "give", "files", "backup", "backups", "restore", "remove", "allow", "deny", "access":
+	case "move", "copy", "edit", "give", "files", "keep", "backup", "backups", "restore", "remove", "allow", "deny", "access":
 		return manage(c, cmd, args)
 	case "agents":
 		v, err := settled(c)

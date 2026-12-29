@@ -123,7 +123,7 @@ func connect() (Client, error) {
 }
 
 // give copies a file to an agent.
-func (c Client) give(id, file string) error {
+func (c Client) give(id, file string, keep bool) error {
 	f, err := os.Open(file)
 	if err != nil {
 		return err
@@ -144,6 +144,9 @@ func (c Client) give(id, file string) error {
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("X-Agent", url.PathEscape(id))
 	req.Header.Set("X-File", url.PathEscape(filepath.Base(file)))
+	if keep {
+		req.Header.Set("X-Keep", "1")
+	}
 	res, err := (&http.Client{Transport: &http.Transport{}}).Do(req)
 	if err != nil {
 		return err

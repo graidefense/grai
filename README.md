@@ -92,6 +92,12 @@ grai allow alan run                   # the first time; the window asks too
 
 The files are copied to a temporary folder on this computer, never to the drive. What the agent makes appears beside them, and you can save it from the window. The folder is removed when the agent leaves, when you empty the conversation and when grai stops, so save what you want to keep.
 
+What is worth remembering can go into the agent's memory instead: notes, tables, pictures or any other file, also in subfolders. Agents that may read that memory see these files too. The agent saves them itself, or you add one under **Memory** in the window or here:
+
+```
+grai keep alan plan.png               # into its memory, on its drive
+```
+
 Commands run in a sandbox made by [bubblewrap](https://github.com/containers/bubblewrap), which Flatpak uses too. Inside it there is no network, and nothing of your computer but its programs, these files and the memory the agent may read. Install it with `sudo apt install bubblewrap`, `sudo dnf install bubblewrap` or `sudo pacman -S bubblewrap`. See [docs/sandbox.md](docs/sandbox.md).
 
 ## Web pages
@@ -182,4 +188,4 @@ grai is young and changes often. The newest version is on the [releases page](ht
 
 ## Licence
 
-The program is under the [Zero-Clause BSD licence](LICENSE): use it for anything, with or without credit. The geist layout is in the public domain. llama.cpp (MIT) and the models have their own licences and are not part of this repository.
+The program is under the [Zero-Clause BSD licence](LICENSE.md): use it for anything, with or without credit. The geist layout is in the public domain. llama.cpp (MIT) and the models have their own licences and are not part of this repository.

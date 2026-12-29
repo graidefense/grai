@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -173,12 +174,35 @@ func (a *App) removeFile(id, name string) error {
 func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 	name, _ := url.PathUnescape(r.Header.Get("X-File"))
 	id, _ := url.PathUnescape(r.Header.Get("X-Agent"))
-	f, err := s.app.addFile(id, name, r.ContentLength, r.Body)
+	add := s.app.addFile
+	if r.Header.Get("X-Keep") != "" {
+		add = s.app.keepUpload
+	}
+	f, err := add(id, name, r.ContentLength, r.Body)
 	if err != nil {
 		fail(w, 409, err)
 		return
 	}
 	reply(w, f)
+}
+
+// openFile opens a file in /work, or one that the agent keeps in mem/.
+func (a *App) openFile(id, name string, kept bool) (f *os.File, err error) {
+	if kept {
+		err = a.with(id, func(_ AgentInfo, ag *geist.Agent) (err error) { f, err = ag.OpenMem(name); return })
+		return
+	}
+	d, err := openWork(id)
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	if st, err := d.Lstat(name); err != nil {
+		return nil, err
+	} else if !st.Mode().IsRegular() {
+		return nil, geist.ErrName
+	}
+	return d.OpenFile(name, os.O_RDONLY|noFollow, 0)
 }
 
 // download sends a file out once for each ticket, because a link in a page
@@ -192,26 +216,20 @@ func (s *server) download(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "This link has expired.", 403)
 		return
 	}
-	d, err := openWork(t[0])
+	f, err := s.app.openFile(t[0], t[1], t[2] == "kept")
 	if err != nil {
 		http.Error(w, "The file is gone.", 404)
 		return
 	}
-	defer d.Close()
-	st, err := d.Lstat(t[1])
-	if err != nil || !st.Mode().IsRegular() {
-		http.Error(w, "The file is gone.", 404)
-		return
-	}
-	f, err := d.OpenFile(t[1], os.O_RDONLY|noFollow, 0)
+	defer f.Close()
+	st, err := f.Stat()
 	if err != nil {
 		http.Error(w, "The file can't be read.", 404)
 		return
 	}
-	defer f.Close()
 	// Always as a download: a page that an agent wrote must not run here.
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(t[1]))
+	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(path.Base(t[1])))
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	http.ServeContent(w, r, "", st.ModTime(), f)
 }

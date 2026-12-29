@@ -23,7 +23,7 @@ dist: test
 		rm -rf dist/grai && mkdir dist/grai; \
 		bin=grai; [ $$os = windows ] && bin=grai.exe; \
 		GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags="-s -w" -o dist/grai/$$bin .; \
-		cp -r README.md LICENSE GEIST.md docs example dist/grai/; \
+		cp -r README.md LICENSE.md GEIST.md docs example dist/grai/; \
 		cp "$$(go env GOROOT)/LICENSE" dist/grai/LICENSE.go; \
 		if [ $$os = windows ]; then (cd dist && zip -qr $$name.zip grai); else tar -C dist -czf dist/$$name.tar.gz grai; fi; \
 	done

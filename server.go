@@ -51,7 +51,7 @@ type server struct {
 	host    string
 	mu      sync.Mutex
 	tickets map[string]time.Time
-	files   map[string][2]string // ticket: agent and file
+	files   map[string][3]string // ticket: agent, file, and "kept" for one in mem/
 }
 
 // ticket lets the window sign in once. The address of a window can be seen by
@@ -321,10 +321,12 @@ func (s *server) api() http.Handler {
 	post("file", func(q Request) (any, error) {
 		t := rand.Text()
 		s.mu.Lock()
-		s.files[t] = [2]string{q.Agent, q.Name}
+		s.files[t] = [3]string{q.Agent, q.Name, q.Text}
 		s.mu.Unlock()
 		return "/file/" + t, nil
 	})
+	post("kept", func(q Request) (any, error) { return a.kept(q.Agent) })
+	post("remove-kept", func(q Request) (any, error) { return nil, a.removeKept(q.Agent, q.Name) })
 	post("remove-file", func(q Request) (any, error) { return nil, a.removeFile(q.Agent, q.Name) })
 	post("prompt", func(q Request) (any, error) { return a.prompt(q.Agent) })
 	post("usage", func(q Request) (any, error) { return a.usage(q.Agent) })
@@ -441,7 +443,7 @@ func serve() error {
 			return err
 		}
 	}
-	s := &server{app: app, token: rand.Text() + rand.Text(), host: l.Addr().String(), tickets: map[string]time.Time{}, files: map[string][2]string{}}
+	s := &server{app: app, token: rand.Text() + rand.Text(), host: l.Addr().String(), tickets: map[string]time.Time{}, files: map[string][3]string{}}
 	app.win = window{url: func() string { return "http://" + s.host + "/#" + s.ticket() }}
 	app.win.setEnv(desktopEnv())
 	os.Remove(runtimeFile())

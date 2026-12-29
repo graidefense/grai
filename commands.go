@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"graidefense.com/grai/geist"
 )
 
 // arg returns the argument at i, or nothing.
@@ -26,7 +28,7 @@ var forms = map[string]struct {
 }{
 	"access": {0, "access"}, "backups": {0, "backups"},
 	"new": {2, "new NAME [PLACE]"}, "move": {2, "move NAME PLACE"}, "copy": {3, "copy NAME PLACE [NEWNAME]"},
-	"edit": {1, "edit NAME"}, "give": {1000, "give NAME FILE"}, "files": {1, "files NAME"},
+	"edit": {1, "edit NAME"}, "give": {1000, "give NAME FILE"}, "keep": {1000, "keep NAME FILE"}, "files": {1, "files NAME"},
 	"backup": {2, "backup NAME [PLACE]"}, "restore": {3, "restore NAME [DATE] [PLACE]"}, "remove": {1, "remove NAME"},
 	"allow": {3, "allow NAME [read NAME] or allow NAME run or allow NAME web"}, "deny": {3, "deny NAME [read NAME] or deny NAME run or deny NAME web"},
 }
@@ -266,14 +268,29 @@ func manage(c Client, cmd string, args []string) error {
 	if cmd == "edit" {
 		return edit(c, a)
 	}
-	if cmd == "give" {
+	if cmd == "give" || cmd == "keep" {
 		if len(args) < 2 {
 			return check(cmd, make([]string, 1001))
 		}
 		for _, f := range args[1:] {
-			if err := c.give(a.ID, f); err != nil {
+			if err := c.give(a.ID, f, cmd == "keep"); err != nil {
 				return fmt.Errorf("%s: %w", f, err)
 			}
+		}
+	}
+	if cmd == "files" || cmd == "keep" {
+		var kept []geist.MemFile
+		if err := c.post("kept", Request{Agent: a.ID}, &kept); err != nil {
+			return err
+		}
+		if len(kept) > 0 {
+			fmt.Println("In " + a.Title + "'s memory, on " + v.drive(a.Drive).Label)
+			for _, f := range kept {
+				fmt.Printf("  %-40s %9s\n", f.Name, human(f.Size))
+			}
+		}
+		if cmd == "keep" {
+			return nil
 		}
 	}
 	if cmd == "files" || cmd == "give" {
@@ -282,7 +299,7 @@ func manage(c Client, cmd string, args []string) error {
 		}
 		x := v.agent(a.ID)
 		if x == nil || len(x.Files) == 0 {
-			fmt.Println("There are no files. Add some with: grai give " + a.Name + " FILE")
+			fmt.Println("There are no temporary files. Add some with: grai give " + a.Name + " FILE")
 			return nil
 		}
 		fmt.Println(workDir(a.ID) + " (temporary)")

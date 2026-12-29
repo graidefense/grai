@@ -710,7 +710,7 @@ func TestAFreshStartHasNoNulls(t *testing.T) {
 
 func TestServerKeepsOthersOut(t *testing.T) {
 	a := setupApp(t, &model{})
-	s := &server{app: a, token: "secret", host: "127.0.0.1:4724", tickets: map[string]time.Time{}, files: map[string][2]string{}}
+	s := &server{app: a, token: "secret", host: "127.0.0.1:4724", tickets: map[string]time.Time{}, files: map[string][3]string{}}
 	req := func(method, path, host, token, body string) int {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Host = host

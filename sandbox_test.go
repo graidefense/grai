@@ -127,7 +127,7 @@ func TestDownloadsStayInTheFolder(t *testing.T) {
 	a, _, id, _ := one(t, &model{}, "")
 	a.addFile(id, "page.html", -1, strings.NewReader("<script>1</script>"))
 	os.Symlink("/etc/hostname", workDir(id)+"/link")
-	s := &server{app: a, token: "secret", host: "h", tickets: map[string]time.Time{}, files: map[string][2]string{
+	s := &server{app: a, token: "secret", host: "h", tickets: map[string]time.Time{}, files: map[string][3]string{
 		"1": {id, "page.html"}, "2": {id, "link"}, "3": {id, "../../state.json"}}}
 	get := func(p string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", p, nil)
