@@ -90,7 +90,7 @@ grai give alan sales.csv
 grai allow alan run                   # the first time; the window asks too
 ```
 
-The files are copied to a temporary folder on this computer, never to the drive. What the agent makes appears beside them, and you can save it from the window. The folder is removed when the agent leaves, when you empty the conversation and when grai stops, so save what you want to keep.
+The files are copied to a temporary folder on this computer, never to the drive. They go with your next message, and all of them are under **Files** beside the agent's name. What the agent makes is named below its answer, where you can save it. Text files can be read without commands. The folder is removed when the agent leaves, when you empty the conversation and when grai stops, so save what you want to keep.
 
 What is worth remembering can go into the agent's memory instead: notes, tables, pictures or any other file, also in subfolders. Agents that may read that memory see these files too. The agent saves them itself, or you add one under **Memory** in the window or here:
 

@@ -15,8 +15,8 @@ import (
 var tools = json.RawMessage(`[
 {"type":"function","function":{"name":"remember","description":"Keep one fact for later conversations. Each fact has a short name, and may be grouped under a heading, written heading:name. Using a name again replaces the old value.","parameters":{"type":"object","properties":{"name":{"type":"string","description":"for example: favourite colour, or garden:south wall"},"value":{"type":"string","description":"the fact itself, one line"}},"required":["name","value"]}}},
 {"type":"function","function":{"name":"forget","description":"Remove a fact from your memory.","parameters":{"type":"object","properties":{"name":{"type":"string","description":"the name of the fact, or heading:name"}},"required":["name"]}}},
-{"type":"function","function":{"name":"read_file","description":"Read one of your own files, or a file of an agent whose memory you may read.","parameters":{"type":"object","properties":{"file":{"type":"string","description":"garden.txt or garden/beds.csv, or alan/memory.txt for another agent's, or alan/garden:south wall for a single fact"}},"required":["file"]}}},
-{"type":"function","function":{"name":"write_file","description":"Save or replace a longer note in a file of your own.","parameters":{"type":"object","properties":{"file":{"type":"string","description":"a name such as garden.txt or garden/beds.csv"},"text":{"type":"string"}},"required":["file","text"]}}},
+{"type":"function","function":{"name":"read_file","description":"Read one of your own files, a text file in /work, or a file of an agent whose memory you may read.","parameters":{"type":"object","properties":{"file":{"type":"string","description":"garden.txt or garden/beds.csv, or /work/sales.csv, or alan/memory.txt for another agent's, or alan/garden:south wall for a single fact"},"part":{"type":"string","description":"which part of a long file in /work, for example 2"}},"required":["file"]}}},
+{"type":"function","function":{"name":"write_file","description":"Save a longer note in a file of your own. It replaces the file, or adds to its end.","parameters":{"type":"object","properties":{"file":{"type":"string","description":"a name such as garden.txt or garden/beds.csv"},"text":{"type":"string"},"add":{"type":"string","enum":["yes","no"],"description":"yes to add the text to the end of the file instead of replacing it"}},"required":["file","text"]}}},
 {"type":"function","function":{"name":"delete_file","description":"Delete one of your own files that you no longer need.","parameters":{"type":"object","properties":{"file":{"type":"string","description":"for example garden/beds.csv"}},"required":["file"]}}},
 {"type":"function","function":{"name":"delete_message","description":"Delete a message from your inbox when you have dealt with it. It cannot be brought back.","parameters":{"type":"object","properties":{"file":{"type":"string","description":"the message file"}},"required":["file"]}}},
 {"type":"function","function":{"name":"send_message","description":"Leave a message for another agent. The person you talk with is asked first.","parameters":{"type":"object","properties":{"to":{"type":"string","description":"the agent's name"},"text":{"type":"string"}},"required":["to","text"]}}}
@@ -43,7 +43,7 @@ func toolList(run, web bool) json.RawMessage {
 }
 
 // Args holds the arguments of any tool.
-type Args struct{ Name, Value, File, Text, To, Command, URL, Part string }
+type Args struct{ Name, Value, File, Text, To, Command, URL, Part, Add string }
 
 // parseArgs accepts a number or yes/no where text was asked for, because
 // models send "value": 42 when the value is 42.
@@ -54,7 +54,7 @@ func parseArgs(s string) (x Args, ok bool) {
 	if d.Decode(&m) != nil {
 		return x, false
 	}
-	for k, p := range map[string]*string{"name": &x.Name, "value": &x.Value, "file": &x.File, "text": &x.Text, "to": &x.To, "command": &x.Command, "url": &x.URL, "part": &x.Part} {
+	for k, p := range map[string]*string{"name": &x.Name, "value": &x.Value, "file": &x.File, "text": &x.Text, "to": &x.To, "command": &x.Command, "url": &x.URL, "part": &x.Part, "add": &x.Add} {
 		switch v := m[k].(type) {
 		case nil:
 		case string:
@@ -74,7 +74,7 @@ func parseArgs(s string) (x Args, ok bool) {
 func cleanArgs(s string) string {
 	x, _ := parseArgs(s)
 	m := map[string]string{}
-	for k, v := range map[string]string{"name": x.Name, "value": x.Value, "file": x.File, "text": x.Text, "to": x.To, "command": x.Command, "url": x.URL, "part": x.Part} {
+	for k, v := range map[string]string{"name": x.Name, "value": x.Value, "file": x.File, "text": x.Text, "to": x.To, "command": x.Command, "url": x.URL, "part": x.Part, "add": x.Add} {
 		if v != "" {
 			m[k] = v
 		}

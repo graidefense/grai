@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -93,7 +94,27 @@ func (c *circle) note(command, result string) {
 
 // workHelp is how an agent with tools is told to work. The user can change it
 // in the settings.
-const workHelp = `How to work on a task with several steps: first say in one or two lines what you plan. Then do one step at a time, and say in a few words what each is for. Read every result before the next step. If something fails, find out why and try another way. Go on until the task is done, without asking whether you should. Before you say that it is done, check the result, for example by looking at the file you made. Say plainly what you couldn't do.`
+const workHelp = `How to work on a task with several steps: first say in one or two lines what you plan. Then do one step at a time, and say in a few words what each is for. Call the tool in the same answer in which you say it: an answer without a tool call ends your work. Read every result before the next step. If something fails, find out why and try another way. Go on until the task is done, without asking whether you should. Before you say that it is done, check the result, for example by looking at the file you made. Say plainly what you couldn't do.`
+
+const nudge = "You said what you will do next, but you didn't call a tool, so nothing has happened yet. Do it now: call the tool. If there is nothing left to do, or you can't do it, say so in one sentence."
+
+var (
+	promise = regexp.MustCompile(`(?i)\b(i will|i['’]ll|i am going to|i['’]m going to|let me|let['’]s|ich werde|ich (?:lese|öffne|schaue|prüfe|suche|beginne))\b[^.?!\n]{0,60}\b(now|next|first|start|begin|proceed|continue|read|open|look|check|run|search|fetch|examine|analy[sz]e|process|jetzt|nun|zuerst|als nächstes)\b[^?]*$`)
+	offer   = regexp.MustCompile(`(?i)\b(if you|let me know|when you|once you|whenever|would you|wenn du|wenn sie|sobald)\b`)
+)
+
+// announces says whether an answer ends with something that the agent is
+// about to do. Small models often stop there, without a tool call.
+func announces(s string) bool {
+	s = strings.TrimSpace(s)
+	if i := strings.LastIndex(s, "\n\n"); i >= 0 {
+		s = s[i:]
+	}
+	if len(s) > 300 {
+		s = strings.ToValidUTF8(s[len(s)-300:], "")
+	}
+	return promise.MatchString(s) && !offer.MatchString(s)
+}
 
 // habits is what the user made of it. The caller doesn't hold a.mu.
 func (a *App) habits() string {

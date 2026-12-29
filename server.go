@@ -199,6 +199,9 @@ func (a *App) view() View {
 			if in.Drive == id {
 				c := *in
 				c.Files, c.Reads = workFiles(c.ID), []string{}
+				for i := range c.Files {
+					c.Files[i].New = a.fresh[id2(c.ID, c.Files[i].Name)]
+				}
 				c.Web, c.Sites = a.mayOpen(in), append([]string{}, a.st.Access[in.key].Sites...)
 				c.Runs, c.Everyone = a.mayRun(in), a.st.Access[in.key].Everyone
 				for _, x := range a.agents {
@@ -280,10 +283,11 @@ func (s *server) api() http.Handler {
 		return out, nil
 	})
 	post("chat", func(q Request) (any, error) {
-		if strings.TrimSpace(q.Text) == "" {
+		text := strings.TrimSpace(strings.TrimSpace(q.Text) + a.attach(q.Agent))
+		if text == "" {
 			return nil, bad("write something first")
 		}
-		a.Say(q.Agent, strings.TrimSpace(q.Text))
+		a.Say(q.Agent, text)
 		return nil, nil
 	})
 	// Stopping gives a waiting message back instead of sending it.
